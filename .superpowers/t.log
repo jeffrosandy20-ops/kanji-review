@@ -2,23 +2,49 @@
 > test
 > node --test tests/
 
-✔ parseKanji keeps unique kanji in order, drops kana/latin/punctuation (1.1849ms)
-✔ pickCommonWords filters, dedupes, sorts, formats (0.2759ms)
-✔ pickCommonWords caps at max and handles empty input (0.1388ms)
-✔ fetchKanji combines kanji and word endpoints (0.2332ms)
-✔ fetchKanji rejects on non-OK response (0.2746ms)
-✔ steps match spec (1.2188ms)
-✔ new card is due immediately (0.1958ms)
-✔ correct answer on a new card schedules 10 minutes (0.1632ms)
-✔ correct at step 4 schedules 7 days (0.1019ms)
-✔ miss resets to step 0, 10 minutes, counts miss (0.1344ms)
-✔ step caps at last interval (0.1199ms)
-✔ isDue compares due to now (0.1022ms)
-ℹ tests 12
+✔ parseKanji keeps unique kanji in order, drops kana/latin/punctuation (1.6554ms)
+✔ pickCommonWords filters, dedupes, sorts, formats (0.5449ms)
+✔ pickCommonWords ranks top-tier tags (ichi1/news1/spec1) above many lesser tags (0.2169ms)
+✔ pickCommonWords caps at max and handles empty input (0.1802ms)
+✔ fetchKanji combines kanji and word endpoints (0.5607ms)
+✔ fetchKanji rejects on non-OK response (0.4811ms)
+✔ cleanReading strips okurigana dots and affix dashes (0.8071ms)
+✔ reading question: word → reading, 4 unique choices incl. answer (0.4928ms)
+✔ word question: reading → written (0.1537ms)
+✔ meaning question: meaning → written (0.1112ms)
+✔ flip question has no choices (0.1254ms)
+✔ kanji-only card: reading question uses on/kun readings (0.8615ms)
+✔ kanji-only card: meaning question asks for the kanji (0.155ms)
+✔ tiny pool falls back to same-kanji readings; never duplicate options (0.1379ms)
+✔ no possible distractors turns the question into a flip card (0.1974ms)
+✔ seeded rng is deterministic (1.0371ms)
+✔ pickKind: new/missed cards get recognition, later steps include flip (0.2678ms)
+✔ steps match spec (1.617ms)
+✔ new card is due immediately (0.2615ms)
+✔ correct answer on a new card schedules 10 minutes (0.1378ms)
+✔ correct at step 4 schedules 7 days (0.0929ms)
+✔ miss resets to step 0, 10 minutes, counts miss (0.1234ms)
+✔ step caps at last interval (0.102ms)
+✔ isDue compares due to now (0.0911ms)
+✔ storage key matches spec (0.7091ms)
+✔ missing or corrupt storage gives empty state (0.6326ms)
+✔ save then load round-trips (0.469ms)
+✔ addChapter creates a card per word, and a kanji card when no words (0.7677ms)
+✔ addChapter does not mutate input state (0.1301ms)
+✔ two chapters added at the same ms get different ids (0.2177ms)
+✔ addKanjiToChapter appends (retry after failed lookup) and skips duplicates (0.1792ms)
+✔ removeWord drops card; last word removed turns into kanji card (0.2298ms)
+✔ addWord adds a card and replaces the kanji card (0.1843ms)
+✔ addWord keeps progress of existing cards and ignores duplicate written form (0.2375ms)
+✔ removeChapter removes its cards (0.1624ms)
+✔ dueCards filters by due time and chapter, sorted by due (0.2381ms)
+✔ allItems lists every card item (0.0644ms)
+✔ export/import round-trips; bad import throws (0.2946ms)
+ℹ tests 38
 ℹ suites 0
-ℹ pass 12
+ℹ pass 38
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 101.995
+ℹ duration_ms 134.6682
