@@ -40,16 +40,30 @@ export function pickCommonWords(apiWords, kanji, max = 5) {
     .map(x => x.word);
 }
 
-async function getJSON(url, fetchFn) {
-  const res = await fetchFn(url);
+async function getJSON(url, fetchFn, signal) {
+  const res = await fetchFn(url, { signal });
   if (!res.ok) throw new Error(`Lookup failed (${res.status})`);
   return res.json();
 }
 
-export async function fetchKanji(k, fetchFn = fetch) {
+// Gives up after timeoutMs so a weak phone signal ends in "failed / Retry"
+// instead of "Looking up…" forever.
+export async function fetchKanji(k, fetchFn = (...a) => fetch(...a), timeoutMs = 15000) {
   const enc = encodeURIComponent(k);
-  const info = await getJSON(`${API}/kanji/${enc}`, fetchFn);
-  const words = await getJSON(`${API}/words/${enc}`, fetchFn);
+  const ctrl = new AbortController();
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => { ctrl.abort(); reject(new Error('Lookup timed out')); }, timeoutMs);
+  });
+  let info, words;
+  try {
+    [info, words] = await Promise.race([
+      Promise.all([getJSON(`${API}/kanji/${enc}`, fetchFn, ctrl.signal), getJSON(`${API}/words/${enc}`, fetchFn, ctrl.signal)]),
+      timeout,
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
   return {
     kanji: k,
     on: info.on_readings || [],

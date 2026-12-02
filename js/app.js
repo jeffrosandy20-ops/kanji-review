@@ -11,6 +11,14 @@ const app = document.getElementById('app');
 const SESSION_SIZE = 20;
 let state = loadState(localStorage);
 const failedLookups = {}; // chapterId -> [kanji] (in memory; shown with Retry)
+const LAST_EXPORT_KEY = 'kanjiReview.lastExport';
+
+// Safari deletes site data after 7 days without a visit unless the site is
+// on the Home Screen; ask browsers to keep our storage where supported.
+navigator.storage?.persist?.().catch(() => {});
+const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent)
+  || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isStandalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 
 function commit(next) {
   state = next;
@@ -47,6 +55,13 @@ function toast(msg) {
   el.classList.remove('hidden');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.add('hidden'), 2500);
+}
+
+function lastExportText() {
+  const t = Number(localStorage.getItem(LAST_EXPORT_KEY));
+  if (!t) return 'never';
+  const d = Math.floor((Date.now() - t) / 864e5);
+  return d === 0 ? 'today' : `${d} day${d === 1 ? '' : 's'} ago`;
 }
 
 const readingsLine = (k) => [...k.on, ...k.kun.map(cleanReading)].join('・');
@@ -88,20 +103,33 @@ function renderHome() {
         <div class="muted jp">${esc(c.kanji.map(k => k.kanji).join(' ')) || '—'}</div></div>
         <span class="badge ${n ? '' : 'ok'}">${n || '✓'}</span></a>`;
     }).join('')}
+    ${isIOS && !isStandalone && state.chapters.length ? `<div class="card"><b>iPhone tip:</b> tap <b>Share → Add to Home Screen</b> and open the app from there.
+      Otherwise Safari may delete your progress if you don't visit for 7 days.</div>` : ''}
     <h2>Backup</h2>
-    <p class="muted">Your progress is saved on this device only. Export a backup to move it to another device.</p>
+    <p class="muted">Your progress is saved on this device only. Export a backup to move it to another device.
+      ${state.chapters.length ? `Last backup: ${esc(lastExportText())}.` : ''}</p>
     <div class="row">
       <button id="export" class="grow">Export</button>
       <button id="import" class="grow">Import</button>
       <input id="importFile" type="file" accept="application/json,.json" class="hidden">
     </div>`;
-  app.querySelector('#export').onclick = () => {
-    const blob = new Blob([exportJSON(state)], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `kanji-review-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  app.querySelector('#export').onclick = async () => {
+    const name = `kanji-review-${new Date().toISOString().slice(0, 10)}.json`;
+    const file = new File([exportJSON(state)], name, { type: 'application/json' });
+    try {
+      if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: 'Kanji Review backup' });
+      else {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(file);
+        a.download = name;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      }
+      localStorage.setItem(LAST_EXPORT_KEY, String(Date.now()));
+      renderHome();
+    } catch (e) {
+      if (e.name !== 'AbortError') toast('Export failed');
+    }
   };
   const file = app.querySelector('#importFile');
   app.querySelector('#import').onclick = () => file.click();

@@ -66,3 +66,10 @@ test('fetchKanji rejects on non-OK response', async () => {
   const fetchFn = async () => ({ ok: false, status: 404, json: async () => ({}) });
   await assert.rejects(fetchKanji('依', fetchFn));
 });
+
+test('review fix: fetchKanji times out instead of hanging', { timeout: 2000 }, async () => {
+  const fetchFn = (url, opts) => new Promise((_, reject) => {
+    opts?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+  });
+  await assert.rejects(fetchKanji('依', fetchFn, 50));
+});

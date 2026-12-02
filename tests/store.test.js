@@ -118,3 +118,21 @@ test('export/import round-trips; bad import throws', () => {
   assert.throws(() => importJSON('{"hello":1}'));
   assert.throws(() => importJSON('nope'));
 });
+
+test('review fix: word shared by two kanji in a chapter is one card, listed once', () => {
+  const tano = { kanji: '頼', on: ['ライ'], kun: [], meanings: ['trust'], words: [W('依頼', 'いらい'), W('信頼', 'しんらい')] };
+  const s = addChapter(emptyState(), 'a', [yori, tano], 1);
+  const ids = allItems(s).map(x => x.cardId);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.equal(dueCards(s, 1).length, 3);
+});
+
+test('review fix: malformed entries in storage or backups never crash', () => {
+  const bad = JSON.stringify({ chapters: [{ id: 'x', name: 'n', kanji: [{ kanji: 'a' }, null, { kanji: '依', words: [{ written: 5 }, W('依頼', 'いらい')] }] }, { id: 7 }], cards: { 'x|依頼': { due: 'soon' } } });
+  const s = loadState(fakeStorage({ [STORAGE_KEY]: bad }));
+  assert.doesNotThrow(() => dueCards(s, 1));
+  assert.deepEqual(allItems(s).map(x => x.cardId), ['x|kanji:a', 'x|依頼']);
+  assert.equal(typeof s.cards['x|依頼'].due, 'number');
+  const imported = importJSON(bad);
+  assert.doesNotThrow(() => dueCards(imported, 1));
+});
