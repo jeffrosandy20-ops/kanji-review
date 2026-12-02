@@ -1,0 +1,24 @@
+
+> test
+> node --test tests/
+
+✔ parseKanji keeps unique kanji in order, drops kana/latin/punctuation (1.1849ms)
+✔ pickCommonWords filters, dedupes, sorts, formats (0.2759ms)
+✔ pickCommonWords caps at max and handles empty input (0.1388ms)
+✔ fetchKanji combines kanji and word endpoints (0.2332ms)
+✔ fetchKanji rejects on non-OK response (0.2746ms)
+✔ steps match spec (1.2188ms)
+✔ new card is due immediately (0.1958ms)
+✔ correct answer on a new card schedules 10 minutes (0.1632ms)
+✔ correct at step 4 schedules 7 days (0.1019ms)
+✔ miss resets to step 0, 10 minutes, counts miss (0.1344ms)
+✔ step caps at last interval (0.1199ms)
+✔ isDue compares due to now (0.1022ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 101.995
