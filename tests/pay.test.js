@@ -9,7 +9,7 @@ test('defaults match the agreed numbers', () => {
   assert.equal(job.businessStart, '11:30');
   assert.equal(job.businessEnd, '20:30');
   assert.deepEqual(rateFor(job, '2026-12-01'), { business: 1160, prep: 1122 });
-  assert.equal(job.breakAfterMin, 420);
+  assert.equal(job.breakAfterMin, 405);
   assert.equal(job.breakMin, 45);
   assert.equal(job.transport, 460);
   assert.equal(job.meal, 300);
@@ -25,8 +25,10 @@ test('worked example 10:00-17:00 = ¥7,353', () => {
   });
 });
 
-test('break starts at exactly 7 hours on site', () => {
-  assert.equal(shiftPay(S('2026-12-01', '11:30', '18:29'), job).breakMin, 0);
+test('break starts at 6 h 45 m on site (user: 6:45 and 7:00 shifts both get 45 min)', () => {
+  assert.equal(shiftPay(S('2026-12-01', '11:30', '18:14'), job).breakMin, 0);
+  const s645 = shiftPay(S('2026-12-01', '11:30', '18:15'), job);
+  assert.deepEqual([s645.breakMin, s645.paidMin], [45, 360]);
   assert.equal(shiftPay(S('2026-12-01', '11:30', '18:30'), job).breakMin, 45);
 });
 

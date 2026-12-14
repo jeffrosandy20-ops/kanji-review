@@ -7,7 +7,7 @@ export const DEFAULT_SETTINGS = {
     businessStart: '11:30',
     businessEnd: '20:30',
     rates: [{ from: '2000-01-01', business: 1160, prep: 1122 }],
-    breakAfterMin: 420,
+    breakAfterMin: 405,
     breakMin: 45,
     transport: 460,
     meal: 300,

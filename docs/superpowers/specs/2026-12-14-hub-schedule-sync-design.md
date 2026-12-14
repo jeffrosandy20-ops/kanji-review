@@ -69,3 +69,4 @@ Create Firebase project (Spark), enable Google sign-in, add `jeffrosandy20-ops.g
 - Current (Fall 2026) classes repeat weekly until about mid/late January 2027; Spring 2027 starts April (user will enter it later).
 - The timetable contains personal details (university, rooms, teachers), so it is NOT committed to the public repo. It is prepared as a local JSON file and loaded through an "Import events" button in Schedule settings (also usable as a backup/restore).
 - Firebase setup is done through the console by the user (no CLI): copy the web config to the builder, paste the security rules provided.
+- 2026-12-14 (user): break applies from 6 h 45 m on site (405 min): 6:45 → 6:00 paid, 7:00 → 6:15 paid. Default changed from 420.
