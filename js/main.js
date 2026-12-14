@@ -5,6 +5,7 @@ import { mountKanji, routeKanji } from './app.js';
 
 const app = document.getElementById('app');
 const brand = document.querySelector('.brand');
+const menuBtn = document.querySelector('.menu-btn');
 const data = createData(FIREBASE_CONFIG);
 let user = null, kanjiMounted = false, schedule = null;
 
@@ -24,6 +25,8 @@ function setBrand(tool) {
   brand.innerHTML = tool === 'kanji' ? '<span class="jp">漢字</span> Review'
     : tool === 'schedule' ? 'Schedule' : 'My Tools';
   brand.setAttribute('href', '#hub');
+  // Inside a tool, show a clear way back to the start screen.
+  menuBtn.classList.toggle('hidden', !(tool === 'kanji' || tool === 'schedule') || !user);
 }
 
 function signInScreen() {
