@@ -82,3 +82,41 @@ export function monthSummary(shifts, job, month) {
   }
   return sum;
 }
+
+const monthList = (year) => {
+  const out = [`${year - 1}-12`];
+  for (let m = 1; m <= 11; m++) out.push(`${year}-${String(m).padStart(2, '0')}`);
+  return out;
+};
+
+// Income for the tax year counts by PAYDAY: year Y = work from Dec (Y-1) to Nov (Y).
+// Wages only — transport and meals are left out.
+export function yearTracker(shifts, settings, year, today) {
+  const job = settings.job, main = settings.limits.main;
+  const months = monthList(year);
+  const first = `${months[0]}-01`, last = `${year}-11-30`;
+  const todayMonth = today.slice(0, 7);
+  let earned = 0, scheduled = 0;
+  const byMonth = Object.fromEntries(months.map(m => [m, { wage: 0, count: 0 }]));
+  for (const s of shifts) {
+    if (s.date < first || s.date > last) continue;
+    const wage = shiftPay(s, job).wage;
+    const bm = byMonth[s.date.slice(0, 7)];
+    bm.wage += wage; bm.count++;
+    if (s.date <= today) earned += wage; else scheduled += wage;
+  }
+  const done = months.filter(m => m < todayMonth && byMonth[m].count);
+  const avg = done.length ? done.reduce((t, m) => t + byMonth[m].wage, 0) / done.length : 0;
+  const emptyFuture = months.filter(m => m > todayMonth && !byMonth[m].count).length;
+  const forecast = Math.round(earned + scheduled + avg * emptyFuture);
+  const status = forecast > main ? 'over' : forecast >= main * 0.9 ? 'near' : 'ok';
+  const from = today < first ? first : addDays(today, 1);
+  const weeksLeft = from > last ? 0 : ((parseDate(last) - parseDate(from)) / 864e5 + 1) / 7;
+  const budget = main - earned - scheduled;
+  const hoursPerWeekLeft = weeksLeft > 0 && budget > 0
+    ? Math.round((budget / rateFor(job, today).business / weeksLeft) * 10) / 10 : 0;
+  return {
+    year, earned, scheduled, forecast, left: main - forecast, status, hoursPerWeekLeft,
+    months: months.map(m => ({ month: m, wage: byMonth[m].wage, payday: paydayFor(m, job), done: m < todayMonth })),
+  };
+}

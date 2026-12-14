@@ -70,3 +70,50 @@ test('monthSummary totals and payday next month', () => {
   assert.equal(m.net, m.wage + 920 - 300);
   assert.equal(m.paidMin, 375 + 300);
 });
+
+import { yearTracker } from '../js/pay.js';
+
+const settings = DEFAULT_SETTINGS;
+const fiveH = (date) => S(date, '12:00', '17:00'); // 300 min business = ¥5,800
+
+test('tracker year 2026 = work Dec 2025 … Nov 2026 (by payday)', () => {
+  const t = yearTracker([fiveH('2025-12-10'), fiveH('2026-11-30'), fiveH('2026-12-01'), fiveH('2025-11-30')], settings, 2026, '2026-12-14');
+  assert.equal(t.earned, 11600);
+  assert.equal(t.months.length, 12);
+  assert.equal(t.months[0].month, '2025-12');
+  assert.equal(t.months[0].payday, '2026-01-25');
+  assert.equal(t.months[11].month, '2026-11');
+});
+
+test('forecast = earned + scheduled + average for empty future months', () => {
+  const shifts = [fiveH('2026-01-05'), fiveH('2026-02-05'), fiveH('2026-03-20')];
+  const t = yearTracker(shifts, settings, 2026, '2026-03-10');
+  // Done months with shifts: Jan, Feb (avg 5800). Dec 2025 has none but is done → not counted.
+  // Scheduled: Mar 20. Empty future months after March: Apr..Nov = 8.
+  assert.equal(t.earned, 11600);
+  assert.equal(t.scheduled, 5800);
+  assert.equal(t.forecast, 11600 + 5800 + 8 * 5800);
+  assert.equal(t.left, 1080000 - t.forecast);
+  assert.equal(t.status, 'ok');
+  assert.equal(t.months[1].done, true);
+  assert.equal(t.months[3].done, false);
+});
+
+test('status near at 90% and over above the main line', () => {
+  const mk = (n) => Array.from({ length: n }, (_, i) => fiveH(`2026-0${1 + Math.floor(i / 28)}-${String(1 + (i % 28)).padStart(2, '0')}`));
+  const near = yearTracker(mk(168), settings, 2026, '2026-12-14'); // 168 × 5800 = 974,400 ≥ 972,000
+  assert.equal(near.status, 'near');
+  const over = yearTracker(mk(187), settings, 2026, '2026-12-14'); // 1,084,600
+  assert.equal(over.status, 'over');
+  assert.ok(over.left < 0);
+});
+
+test('no shifts → zero forecast, ok, full weekly budget', () => {
+  const t = yearTracker([], settings, 2027, '2026-12-14');
+  assert.deepEqual([t.earned, t.scheduled, t.forecast, t.status], [0, 0, 0, 'ok']);
+  assert.ok(t.hoursPerWeekLeft > 15 && t.hoursPerWeekLeft < 25);
+});
+
+test('hoursPerWeekLeft is 0 once the year range is over', () => {
+  assert.equal(yearTracker([fiveH('2026-01-05')], settings, 2026, '2026-12-14').hoursPerWeekLeft, 0);
+});

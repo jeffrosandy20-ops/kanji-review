@@ -2,97 +2,70 @@
 > test
 > node --test tests/
 
-✔ hashPassword is SHA-256 hex (24.5116ms)
-✔ checkPassword accepts the password, ignoring case and spaces around it (2.8902ms)
-✔ checkPassword rejects wrong or empty passwords (1.5957ms)
-✔ unlock is remembered in storage (0.5009ms)
-✔ isUnlocked treats blocked storage as locked (0.2968ms)
-✔ parseKanji keeps unique kanji in order, drops kana/latin/punctuation (5.4331ms)
-✔ pickCommonWords filters, dedupes, sorts, formats (0.9917ms)
-✔ pickCommonWords ranks top-tier tags (ichi1/news1/spec1) above many lesser tags (0.4032ms)
-✔ pickCommonWords caps at max and handles empty input (0.3785ms)
-✔ fetchKanji combines kanji and word endpoints (0.8486ms)
-✔ fetchKanji rejects on non-OK response (0.478ms)
-✔ review fix: fetchKanji times out instead of hanging (51.1858ms)
-✔ defaults match the agreed numbers (2.2644ms)
-✖ worked example 10:00-17:00 = ¥7,353 (10.4047ms)
-✔ break starts at exactly 7 hours on site (0.6002ms)
-✔ all-prep shifts and break taken from prep when business time runs out (0.446ms)
-✔ no meal when not eaten (0.3187ms)
-✔ wage change mid-month uses the rate on each shift date (18.212ms)
-✔ weekHours counts the whole Mon-Sun week across a month boundary (2.0772ms)
-✔ monthSummary totals and payday next month (0.5031ms)
-✔ cleanReading strips okurigana dots and affix dashes (1.5092ms)
-✔ reading question: word → reading, 4 unique choices incl. answer (1.1084ms)
-✔ word question: reading → written (0.384ms)
-✔ meaning question: meaning → written (0.2226ms)
-✔ flip question has no choices (0.2071ms)
-✔ kanji-only card: reading question uses on/kun readings (3.0835ms)
-✔ kanji-only card: meaning question asks for the kanji (0.5049ms)
-✔ tiny pool falls back to same-kanji readings; never duplicate options (0.5751ms)
-✔ no possible distractors turns the question into a flip card (0.3572ms)
-✔ seeded rng is deterministic (3.6491ms)
-✔ pickKind: new/missed cards get recognition, later steps include flip (0.7086ms)
-✔ steps match spec (6.6227ms)
-✔ new card is due immediately (0.431ms)
-✔ correct answer on a new card schedules 10 minutes (0.2904ms)
-✔ correct at step 4 schedules 7 days (0.1614ms)
-✔ miss resets to step 0, 10 minutes, counts miss (0.1689ms)
-✔ step caps at last interval (0.1586ms)
-✔ isDue compares due to now (0.0989ms)
-✔ storage key matches spec (1.2526ms)
-✔ missing or corrupt storage gives empty state (1.1579ms)
-✔ save then load round-trips (9.3823ms)
-✔ addChapter creates a card per word, and a kanji card when no words (0.2841ms)
-✔ addChapter does not mutate input state (0.1431ms)
-✔ two chapters added at the same ms get different ids (0.1932ms)
-✔ addKanjiToChapter appends (retry after failed lookup) and skips duplicates (0.1764ms)
-✔ removeWord drops card; last word removed turns into kanji card (0.2153ms)
-✔ addWord adds a card and replaces the kanji card (0.1786ms)
-✔ addWord keeps progress of existing cards and ignores duplicate written form (0.2343ms)
-✔ removeChapter removes its cards (0.1606ms)
-✔ dueCards filters by due time and chapter, sorted by due (0.2398ms)
-✔ allItems lists every card item (0.0522ms)
-✔ export/import round-trips; bad import throws (0.3403ms)
-✔ review fix: word shared by two kanji in a chapter is one card, listed once (0.089ms)
-✔ review fix: malformed entries in storage or backups never crash (0.2213ms)
-ℹ tests 54
+✔ hashPassword is SHA-256 hex (24.6067ms)
+✔ checkPassword accepts the password, ignoring case and spaces around it (1.4079ms)
+✔ checkPassword rejects wrong or empty passwords (0.9508ms)
+✔ unlock is remembered in storage (0.4152ms)
+✔ isUnlocked treats blocked storage as locked (0.1782ms)
+✔ parseKanji keeps unique kanji in order, drops kana/latin/punctuation (2.7164ms)
+✔ pickCommonWords filters, dedupes, sorts, formats (1.2163ms)
+✔ pickCommonWords ranks top-tier tags (ichi1/news1/spec1) above many lesser tags (0.386ms)
+✔ pickCommonWords caps at max and handles empty input (0.3092ms)
+✔ fetchKanji combines kanji and word endpoints (0.8684ms)
+✔ fetchKanji rejects on non-OK response (1.4182ms)
+✔ review fix: fetchKanji times out instead of hanging (64.1063ms)
+✔ defaults match the agreed numbers (3.3786ms)
+✔ worked example 10:00-17:00 = ¥7,353 (0.591ms)
+✔ break starts at exactly 7 hours on site (0.2449ms)
+✔ all-prep shifts and break taken from prep when business time runs out (0.3534ms)
+✔ no meal when not eaten (2.0522ms)
+✔ wage change mid-month uses the rate on each shift date (15.9574ms)
+✔ weekHours counts the whole Mon-Sun week across a month boundary (2.1225ms)
+✔ monthSummary totals and payday next month (0.7983ms)
+✔ tracker year 2026 = work Dec 2025 … Nov 2026 (by payday) (1.1634ms)
+✔ forecast = earned + scheduled + average for empty future months (0.6861ms)
+✔ status near at 90% and over above the main line (8.0448ms)
+✔ no shifts → zero forecast, ok, full weekly budget (0.4545ms)
+✔ hoursPerWeekLeft is 0 once the year range is over (0.1769ms)
+✔ cleanReading strips okurigana dots and affix dashes (1.5238ms)
+✔ reading question: word → reading, 4 unique choices incl. answer (1.0958ms)
+✔ word question: reading → written (0.3373ms)
+✔ meaning question: meaning → written (0.1871ms)
+✔ flip question has no choices (0.1355ms)
+✔ kanji-only card: reading question uses on/kun readings (5.8671ms)
+✔ kanji-only card: meaning question asks for the kanji (0.4402ms)
+✔ tiny pool falls back to same-kanji readings; never duplicate options (0.4626ms)
+✔ no possible distractors turns the question into a flip card (0.2666ms)
+✔ seeded rng is deterministic (1.4142ms)
+✔ pickKind: new/missed cards get recognition, later steps include flip (0.4917ms)
+✔ steps match spec (1.725ms)
+✔ new card is due immediately (0.5559ms)
+✔ correct answer on a new card schedules 10 minutes (0.2433ms)
+✔ correct at step 4 schedules 7 days (0.6407ms)
+✔ miss resets to step 0, 10 minutes, counts miss (0.5555ms)
+✔ step caps at last interval (0.2048ms)
+✔ isDue compares due to now (0.1163ms)
+✔ storage key matches spec (2.3708ms)
+✔ missing or corrupt storage gives empty state (1.9385ms)
+✔ save then load round-trips (31.646ms)
+✔ addChapter creates a card per word, and a kanji card when no words (0.686ms)
+✔ addChapter does not mutate input state (0.3682ms)
+✔ two chapters added at the same ms get different ids (0.4116ms)
+✔ addKanjiToChapter appends (retry after failed lookup) and skips duplicates (0.3588ms)
+✔ removeWord drops card; last word removed turns into kanji card (0.2644ms)
+✔ addWord adds a card and replaces the kanji card (0.2175ms)
+✔ addWord keeps progress of existing cards and ignores duplicate written form (0.3059ms)
+✔ removeChapter removes its cards (0.2293ms)
+✔ dueCards filters by due time and chapter, sorted by due (0.4668ms)
+✔ allItems lists every card item (0.0805ms)
+✔ export/import round-trips; bad import throws (0.4252ms)
+✔ review fix: word shared by two kanji in a chapter is one card, listed once (0.0997ms)
+✔ review fix: malformed entries in storage or backups never crash (0.2683ms)
+ℹ tests 59
 ℹ suites 0
-ℹ pass 53
-ℹ fail 1
+ℹ pass 59
+ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 331.9626
-
-✖ failing tests:
-
-test at tests\pay.test.js:21:1
-✖ worked example 10:00-17:00 = ¥7,353 (10.4047ms)
-  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
-  + actual - expected
-  
-    {
-      breakMin: 45,
-  +   businessMin: 285,
-  -   businessMin: 330,
-      meal: 300,
-      net: 7353,
-      onSiteMin: 420,
-      paidMin: 375,
-      prepMin: 90,
-  
-      at TestContext.<anonymous> (file:///C:/Users/ender/Code/kanji-review/tests/pay.test.js:22:10)
-      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
-      at Test.run (node:internal/test_runner/test:1447:25)
-      at Test.processPendingSubtests (node:internal/test_runner/test:1019:18)
-      at Test.postRun (node:internal/test_runner/test:1587:19)
-      at Test.run (node:internal/test_runner/test:1512:12)
-      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
-    generatedMessage: true,
-    code: 'ERR_ASSERTION',
-    actual: { onSiteMin: 420, prepMin: 90, businessMin: 285, breakMin: 45, paidMin: 375, wage: 7193, transport: 460, meal: 300, net: 7353 },
-    expected: { onSiteMin: 420, prepMin: 90, businessMin: 330, breakMin: 45, paidMin: 375, wage: 7193, transport: 460, meal: 300, net: 7353 },
-    operator: 'deepStrictEqual',
-    diff: 'simple'
-  }
+ℹ duration_ms 377.4644
