@@ -108,7 +108,7 @@ function renderPlan(monthParam) {
       </div>
       ${p.confirmed ? '' : `<label class="small muted" for="payActual">Actual work pay (from your bank / payslip)</label>${field('payActual', rec.payActual, 'leave empty to use the estimate')}`}
       <div class="inc">
-        <div><b>Allowance</b> ${tag(p.allowanceIsEstimate)}<div class="muted small">Rp ${m0.allowanceIdr.toLocaleString('en-US')}${rate && p.allowanceIsEstimate ? ` at ¥${(rate.jpyPerIdr * 1000).toFixed(2)} per Rp 1,000` : ''} · counts ${k(floorK(p.allowanceYen))}</div></div>
+        <div><b>Allowance</b> ${tag(p.allowanceIsEstimate)}<div class="muted small">Rp ${m0.allowanceIdr.toLocaleString('en-US')}${rate && p.allowanceIsEstimate ? ` · ¥1 = Rp ${(1 / rate.jpyPerIdr).toFixed(1)}` : ''} · counts ${k(floorK(p.allowanceYen))}</div></div>
         <div class="right">${allowanceMissing ? '—' : yen(p.allowanceYen)}</div>
       </div>
       ${allowanceMissing ? '<p class="warn small">Exchange rate not available offline. Type the yen you got.</p>' : ''}
