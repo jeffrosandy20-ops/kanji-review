@@ -63,3 +63,9 @@ Exact screens and styling within the existing look; forecast formula (suggested:
 
 ## Setup the user must do (guided)
 Create Firebase project (Spark), enable Google sign-in, add `jeffrosandy20-ops.github.io` as authorized domain, create Firestore, then `firebase login` once so rules can be deployed.
+
+## Addendum (user, 2026-12-14): timetable
+- Periods: 1 = 09:00–10:30, 2 = 10:40–12:10, 3 = 13:00–14:30, 4 = 14:40–16:10, 5 = 16:20–17:50. Class form offers "period 1–5" as a shortcut that fills start/end.
+- Current (Fall 2026) classes repeat weekly until about mid/late January 2027; Spring 2027 starts April (user will enter it later).
+- The timetable contains personal details (university, rooms, teachers), so it is NOT committed to the public repo. It is prepared as a local JSON file and loaded through an "Import events" button in Schedule settings (also usable as a backup/restore).
+- Firebase setup is done through the console by the user (no CLI): copy the web config to the builder, paste the security rules provided.
