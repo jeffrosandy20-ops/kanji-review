@@ -18,7 +18,7 @@ export function validateEvent(ev) {
   if (!TYPES.includes(ev.type)) return 'Pick a type.';
   if (ev.type !== 'work' && !String(ev.title ?? '').trim()) return 'Add a title.';
   if (!validDate(ev.date)) return 'Pick a valid date.';
-  if (!TIME_RE.test(ev.start ?? '') || !TIME_RE.test(ev.end ?? '')) return 'Pick valid times.';
+  if (!TIME_RE.test(ev.start ?? '') || !TIME_RE.test(ev.end ?? '')) return 'Enter times like 17:00.';
   if (ev.end <= ev.start) return 'End time must be after the start time.';
   if (ev.repeatUntil) {
     if (!validDate(ev.repeatUntil)) return 'Pick a valid repeat end date.';
@@ -67,6 +67,23 @@ export function cleanEvent(raw) {
   if (ev.type === 'work') ev.ate = raw.ate !== false;
   if (str(raw.note).trim()) ev.note = str(raw.note).trim();
   return validateEvent(ev) ? null : ev;
+}
+
+// Read a typed time: '17:00', '1700', '930', '17', '17.30', '5pm', '5:30 PM', full-width '１７：００'.
+// Returns 'HH:MM' or null.
+export function parseTime(input) {
+  if (typeof input !== 'string') return null;
+  const s = input.replace(/[\uFF10-\uFF19]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+    .replace(/\uFF1A/g, ':').trim().toLowerCase();
+  let m = /^(\d{1,2})(?:\s*[:.h ]\s*(\d{2}))?\s*(am|pm)?$/.exec(s);
+  let h, min;
+  if (m) { h = Number(m[1]); min = m[2] ? Number(m[2]) : 0; }
+  else if ((m = /^(\d{3,4})\s*(am|pm)?$/.exec(s))) { h = Number(m[1].slice(0, -2)); min = Number(m[1].slice(-2)); m = [m[0], , , m[2]]; }
+  else return null;
+  const ap = m[3];
+  if (ap) { if (h < 1 || h > 12) return null; h = (h % 12) + (ap === 'pm' ? 12 : 0); }
+  if (h > 23 || min > 59) return null;
+  return String(h).padStart(2, '0') + ':' + String(min).padStart(2, '0');
 }
 
 export const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);

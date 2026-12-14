@@ -32,7 +32,7 @@ test('validation messages', () => {
   assert.equal(validateEvent({ type: 'work', title: '', date: '2026-12-14', start: '17:00', end: '22:00' }), null);
   assert.equal(validateEvent({ ...cls, end: '10:40' }), 'End time must be after the start time.');
   assert.equal(validateEvent({ ...cls, date: '2026-13-01' }), 'Pick a valid date.');
-  assert.equal(validateEvent({ ...cls, start: '25:00' }), 'Pick valid times.');
+  assert.equal(validateEvent({ ...cls, start: '25:00' }), 'Enter times like 17:00.');
   assert.equal(validateEvent({ ...cls, repeatUntil: '2026-12-01' }), 'Repeat end must be on or after the first date.');
   assert.equal(validateEvent({ ...cls, type: 'party' }), 'Pick a type.');
 });
@@ -73,4 +73,20 @@ test('review fix: cleanEvent whitelists fields and rejects bad skipDates/ids', (
 test('review fix: expandEvents survives a malformed skipDates', () => {
   const ev = { id: 'z', type: 'class', title: 'X', date: '2026-12-14', start: '10:40', end: '12:10', repeatUntil: '2026-12-28', skipDates: 5 };
   assert.equal(expandEvents([ev], '2026-12-01', '2026-12-31').length, 3);
+});
+
+import { parseTime } from '../js/events.js';
+
+test('parseTime accepts typed times in many forms', () => {
+  const cases = {
+    '17:00': '17:00', '9:05': '09:05', '1700': '17:00', '930': '09:30', '17': '17:00', '7': '07:00',
+    '17.30': '17:30', '17 30': '17:30', '17h30': '17:30', ' 17:00 ': '17:00',
+    '5pm': '17:00', '5:30 PM': '17:30', '12pm': '12:00', '12am': '00:00', '11:15am': '11:15',
+    '１７：００': '17:00', '１７００': '17:00', '17：30': '17:30',
+  };
+  for (const [input, want] of Object.entries(cases)) assert.equal(parseTime(input), want, input);
+});
+
+test('parseTime rejects nonsense', () => {
+  for (const bad of ['', '24:00', '17:60', '25', 'abc', '13pm', '1:2', '12345', null, undefined]) assert.equal(parseTime(bad), null, String(bad));
 });

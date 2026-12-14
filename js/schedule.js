@@ -2,7 +2,7 @@
 //  #schedule[/week/<date>]   week list (default)      #schedule/month/<YYYY-MM>  month grid + pay
 //  #schedule/new/<date>      add event                #schedule/edit/<id>/<date> edit event (date = tapped occurrence)
 //  #schedule/money[/<year>]  yearly income tracker    #schedule/settings         pay settings + import/export
-import { PERIODS, validateEvent, expandEvents, shiftsFrom, newId, cleanEvent } from './events.js';
+import { PERIODS, validateEvent, expandEvents, shiftsFrom, newId, cleanEvent, parseTime } from './events.js';
 import { shiftPay, weekHours, monthSummary, yearTracker, rateFor, addDays, mondayOf, parseDate, toMin } from './pay.js';
 
 const app = document.getElementById('app');
@@ -27,6 +27,27 @@ const addMonths = (m, n) => {
 const lastDay = (m) => addDays(`${addMonths(m, 1)}-01`, -1);
 // Tracker year that today's work will be paid in (Dec work → next year).
 const currentTaxYear = () => { const t = todayTokyo(); return Number(t.slice(0, 4)) + (t.slice(5, 7) === '12' ? 1 : 0); };
+
+// A time box you can type into ("17:00", "1700", "5pm"…), with a 🕒 button for the picker.
+const timeField = (id, label, value) => `<div><label for="${id}">${label}</label>
+  <div class="timebox"><input id="${id}" name="${id}" type="text" inputmode="decimal" autocomplete="off" placeholder="17:00" value="${esc(value)}">
+  <button type="button" class="pick" data-for="${id}" aria-label="Choose ${label.toLowerCase()} from a list">🕒</button>
+  <input type="time" class="picker" data-for="${id}" tabindex="-1" aria-hidden="true"></div></div>`;
+const typedTime = (input) => parseTime(input.value) ?? input.value.trim();
+
+function wireTimeFields(root) {
+  root.querySelectorAll('.timebox').forEach(box => {
+    const text = box.querySelector('input[type=text]'), picker = box.querySelector('.picker');
+    text.addEventListener('blur', () => { const t = parseTime(text.value); if (t && t !== text.value) { text.value = t; text.dispatchEvent(new Event('input', { bubbles: true })); } });
+    box.querySelector('.pick').onclick = () => {
+      picker.value = parseTime(text.value) || '';
+      try { picker.showPicker(); } catch { picker.focus(); picker.click(); }
+    };
+    const take = () => { if (picker.value) { text.value = picker.value; text.dispatchEvent(new Event('input', { bubbles: true })); } };
+    picker.addEventListener('change', take);
+    picker.addEventListener('input', take);
+  });
+}
 
 const settings = () => data.settings.get();
 const job = () => settings().job;
@@ -148,8 +169,8 @@ function renderForm(id, date) {
       <div class="two">
         <div><label for="date">Date</label><input id="date" name="date" type="date" value="${esc(ev.date)}"></div>
         <div></div>
-        <div><label for="start">Start</label><input id="start" name="start" type="time" value="${esc(ev.start)}"></div>
-        <div><label for="end">End</label><input id="end" name="end" type="time" value="${esc(ev.end)}"></div>
+        ${timeField('start', 'Start', ev.start)}
+        ${timeField('end', 'End', ev.end)}
       </div>
       <label class="check"><input type="checkbox" name="repeat" ${ev.repeatUntil ? 'checked' : ''}> Repeats every week</label>
       <div class="repeat-until ${ev.repeatUntil ? '' : 'hidden'}"><label for="until">Until</label>
@@ -170,7 +191,7 @@ function renderForm(id, date) {
   const read = () => {
     const type = f.type.value;
     const out = {
-      ...ev, type, title: f.title.value.trim(), date: f.date.value, start: f.start.value, end: f.end.value,
+      ...ev, type, title: f.title.value.trim(), date: f.date.value, start: typedTime(f.start), end: typedTime(f.end),
       note: f.note.value.trim(),
     };
     if (f.repeat.checked) out.repeatUntil = f.until.value; else { delete out.repeatUntil; delete out.skipDates; }
@@ -200,6 +221,7 @@ function renderForm(id, date) {
   };
   f.addEventListener('input', refresh);
   f.addEventListener('change', refresh);
+  wireTimeFields(app);
   let pFirst = null;
   app.querySelectorAll('.pbtn').forEach(b => b.onclick = () => {
     const p = PERIODS[Number(b.dataset.p) - 1];
@@ -285,8 +307,8 @@ function renderSettings() {
       <h2>Job</h2>
       <label for="jname">Name</label><input id="jname" name="jname" value="${esc(j.name)}">
       <div class="two">
-        <div><label for="bs">Business hours from</label><input id="bs" name="bs" type="time" value="${esc(j.businessStart)}"></div>
-        <div><label for="be">to</label><input id="be" name="be" type="time" value="${esc(j.businessEnd)}"></div>
+        ${timeField('bs', 'Business hours from', j.businessStart)}
+        ${timeField('be', 'to', j.businessEnd)}
       </div>
       <h2>Hourly wage</h2>
       <p class="muted small">Each rate applies from its date on. Add a new row when your wage changes — older shifts keep the old rate.</p>
@@ -325,6 +347,7 @@ function renderSettings() {
       <input id="impFile" type="file" accept="application/json,.json" class="hidden">
     </div>`;
   const f = app.querySelector('#sf');
+  wireTimeFields(app);
   const num = (name) => Number(f[name].value);
   const save = (nextJob, extra = {}) => { data.settings.set({ ...s, ...extra, job: nextJob }); toast('Saved'); };
   app.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
@@ -341,11 +364,12 @@ function renderSettings() {
   f.onsubmit = (e) => {
     e.preventDefault();
     const vals = ['bafter', 'bmin', 'tr', 'meal', 'pd', 'cap', 'lm', 'ls'].map(num);
-    if (vals.some(v => !Number.isFinite(v) || v < 0) || num('pd') < 1 || num('pd') > 28 || f.be.value <= f.bs.value) {
+    const bs = parseTime(f.bs.value), be = parseTime(f.be.value);
+    if (vals.some(v => !Number.isFinite(v) || v < 0) || num('pd') < 1 || num('pd') > 28 || !bs || !be || be <= bs) {
       app.querySelector('#serr').textContent = 'Check the numbers: no negatives, payday 1–28, business hours end after they start.';
       return;
     }
-    save({ ...j, name: f.jname.value.trim() || 'Work', businessStart: f.bs.value, businessEnd: f.be.value,
+    save({ ...j, name: f.jname.value.trim() || 'Work', businessStart: bs, businessEnd: be,
       breakAfterMin: num('bafter'), breakMin: num('bmin'), transport: num('tr'), meal: num('meal'), payday: num('pd') },
       { weeklyCapHours: num('cap'), limits: { main: num('lm'), secondary: num('ls') } });
   };

@@ -132,3 +132,7 @@ input[type=date], input[type=time] { min-height: 46px; }
 .mark { position: absolute; top: -5px; bottom: -5px; width: 3px; background: var(--bad); z-index: 2; }
 .mark.second { background: var(--warn); }
 a.small { color: var(--accent); }
+.timebox { position: relative; display: flex; gap: 6px; }
+.timebox input[type=text] { flex: 1; min-width: 0; font-size: 20px; font-variant-numeric: tabular-nums; }
+.timebox .pick { min-width: 48px; padding: 8px; font-size: 20px; }
+.timebox .picker { position: absolute; right: 0; bottom: 0; width: 48px; height: 46px; opacity: 0; pointer-events: none; }
