@@ -94,6 +94,17 @@ data.onUser((u) => {
   if (u.pending) { user = null; app.innerHTML = '<p class="muted center" style="margin-top:40px">Loading your data…</p>'; return; }
   if (!wasSignedIn) route();
 });
-data.onError((msg) => (msg === 'not-allowed' ? notAllowed() : toast(msg)));
+function loadFailed() {
+  setBrand('hub');
+  app.innerHTML = `
+    <section class="card hero">
+      <h1>Couldn't load your data</h1>
+      <p class="muted">Check your connection, then reload.</p>
+      <button id="reload" class="primary block">Reload</button>
+    </section>`;
+  app.querySelector('#reload').onclick = () => location.reload();
+}
+
+data.onError((msg) => (msg === 'not-allowed' ? notAllowed() : msg === 'load-failed' ? loadFailed() : toast(msg)));
 window.addEventListener('hashchange', route);
 app.innerHTML = '<p class="muted center" style="margin-top:40px">Loading…</p>';

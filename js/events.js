@@ -35,7 +35,7 @@ export function expandEvents(events, from, to) {
       if (ev.date >= from && ev.date <= to) out.push({ ...ev });
       continue;
     }
-    const skip = new Set(ev.skipDates || []);
+    const skip = new Set(Array.isArray(ev.skipDates) ? ev.skipDates : []);
     const end = ev.repeatUntil < to ? ev.repeatUntil : to;
     for (let d = ev.date; d <= end; d = addDays(d, 7)) {
       if (d >= from && !skip.has(d)) out.push({ ...ev, date: d, occurrenceOf: ev.id });
@@ -47,5 +47,26 @@ export function expandEvents(events, from, to) {
 export const shiftsFrom = (occurrences) => occurrences
   .filter(o => o.type === 'work')
   .map(o => ({ date: o.date, start: o.start, end: o.end, ate: o.ate !== false }));
+
+const ID_RE = /^[\w-]{1,64}$/;
+
+// Rebuild an event from untrusted data (an import file or a synced document):
+// known fields only, a safe id, and a valid event — or null.
+export function cleanEvent(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const str = (x) => (typeof x === 'string' ? x : '');
+  const ev = {
+    id: typeof raw.id === 'string' && ID_RE.test(raw.id) && !/^__.*__$/.test(raw.id) ? raw.id : newId(),
+    type: raw.type, title: str(raw.title).trim(), date: raw.date, start: raw.start, end: raw.end,
+  };
+  if (raw.repeatUntil) ev.repeatUntil = raw.repeatUntil;
+  if (ev.repeatUntil && Array.isArray(raw.skipDates)) {
+    const skips = raw.skipDates.filter(d => validDate(d));
+    if (skips.length) ev.skipDates = skips;
+  }
+  if (ev.type === 'work') ev.ate = raw.ate !== false;
+  if (str(raw.note).trim()) ev.note = str(raw.note).trim();
+  return validateEvent(ev) ? null : ev;
+}
 
 export const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);

@@ -52,3 +52,25 @@ test('shiftsFrom keeps work only, meal default on', () => {
 test('newId is unique-ish', () => {
   assert.notEqual(newId(), newId());
 });
+
+import { cleanEvent } from '../js/events.js';
+
+test('review fix: cleanEvent whitelists fields and rejects bad skipDates/ids', () => {
+  const ok = cleanEvent({ id: 'fall26-mce', type: 'class', title: 'X', date: '2026-12-14', start: '10:40', end: '12:10', repeatUntil: '2027-01-20', skipDates: ['2026-12-28', 'bad', 5], note: 'S303A', evil: '<script>' });
+  assert.deepEqual(ok, { id: 'fall26-mce', type: 'class', title: 'X', date: '2026-12-14', start: '10:40', end: '12:10', repeatUntil: '2027-01-20', skipDates: ['2026-12-28'], note: 'S303A' });
+  const w = cleanEvent({ id: 'a/b', type: 'work', date: '2026-12-14', start: '17:00', end: '22:00', skipDates: 5, ate: 'no' });
+  assert.match(w.id, /^[\w-]{1,64}$/);
+  assert.notEqual(w.id, 'a/b');
+  assert.equal(w.skipDates, undefined);
+  assert.equal(w.ate, true);
+  assert.equal(w.title, '');
+  assert.notEqual(cleanEvent({ id: '__x__', type: 'work', date: '2026-12-14', start: '17:00', end: '22:00' }).id, '__x__');
+  assert.equal(cleanEvent({ type: 'class', title: '', date: '2026-12-14', start: '10:40', end: '12:10' }), null);
+  assert.equal(cleanEvent(null), null);
+  assert.equal(cleanEvent('x'), null);
+});
+
+test('review fix: expandEvents survives a malformed skipDates', () => {
+  const ev = { id: 'z', type: 'class', title: 'X', date: '2026-12-14', start: '10:40', end: '12:10', repeatUntil: '2026-12-28', skipDates: 5 };
+  assert.equal(expandEvents([ev], '2026-12-01', '2026-12-31').length, 3);
+});

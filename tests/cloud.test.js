@@ -75,3 +75,16 @@ test('withDefaults fills missing settings and keeps saved ones', () => {
   assert.deepEqual(s.limits, { main: 1170000, secondary: 1100000 });
   assert.equal(s.weeklyCapHours, 28);
 });
+
+import { scheduleUploads } from '../js/cloud.js';
+
+test('review fix: schedule data made before sign-in is uploaded, never overwriting the account', () => {
+  const local = [{ id: 'a', type: 'other', title: 'A', date: '2026-12-14', start: '10:00', end: '11:00' },
+    { id: 'b', type: 'other', title: 'B', date: '2026-12-14', start: '10:00', end: '11:00' }, { id: 'bad' }];
+  const cloud = [{ id: 'b', type: 'other', title: 'B (cloud)', date: '2026-12-14', start: '10:00', end: '11:00' }];
+  const r = scheduleUploads(local, cloud, { job: { transport: 500 } }, false);
+  assert.deepEqual(r.events.map(e => e.id), ['a']);
+  assert.deepEqual(r.settings, { job: { transport: 500 } });
+  assert.equal(scheduleUploads(local, cloud, { job: {} }, true).settings, null);
+  assert.deepEqual(scheduleUploads([], [], null, false), { events: [], settings: null });
+});

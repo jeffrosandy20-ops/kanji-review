@@ -108,7 +108,7 @@ function renderHome() {
     ${data.mode === 'local' && isIOS && !isStandalone && state.chapters.length ? `<div class="card"><b>iPhone tip:</b> tap <b>Share → Add to Home Screen</b> and open the app from there.
       Otherwise Safari may delete your progress if you don't visit for 7 days.</div>` : ''}
     <h2>Backup</h2>
-    <p class="muted">Your progress is saved on this device only. Export a backup to move it to another device.
+    <p class="muted">${data.mode === 'cloud' ? 'Your progress is synced to your Google account. Export makes an extra copy.' : 'Your progress is saved on this device only. Export a backup to move it to another device.'}
       ${state.chapters.length ? `Last backup: ${esc(lastExportText())}.` : ''}</p>
     <div class="row">
       <button id="export" class="grow">Export</button>

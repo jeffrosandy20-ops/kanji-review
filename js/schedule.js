@@ -2,7 +2,7 @@
 //  #schedule[/week/<date>]   week list (default)      #schedule/month/<YYYY-MM>  month grid + pay
 //  #schedule/new/<date>      add event                #schedule/edit/<id>/<date> edit event (date = tapped occurrence)
 //  #schedule/money[/<year>]  yearly income tracker    #schedule/settings         pay settings + import/export
-import { PERIODS, validateEvent, expandEvents, shiftsFrom, newId } from './events.js';
+import { PERIODS, validateEvent, expandEvents, shiftsFrom, newId, cleanEvent } from './events.js';
 import { shiftPay, weekHours, monthSummary, yearTracker, rateFor, addDays, mondayOf, parseDate, toMin } from './pay.js';
 
 const app = document.getElementById('app');
@@ -364,10 +364,10 @@ function renderSettings() {
       const parsed = JSON.parse(await file.files[0].text());
       const list = Array.isArray(parsed) ? parsed : parsed?.events;
       if (!Array.isArray(list)) throw new Error('No events in this file.');
-      const ok = list.filter(e => e && typeof e === 'object' && !validateEvent(e));
+      const ok = list.map(cleanEvent).filter(Boolean);
       if (!ok.length) throw new Error('No valid events in this file.');
       if (!confirm(`Add ${ok.length} event${ok.length === 1 ? '' : 's'}${list.length > ok.length ? ` (${list.length - ok.length} invalid skipped)` : ''}?`)) return;
-      for (const e of ok) data.events.put({ ...e, id: typeof e.id === 'string' && e.id ? e.id : newId() });
+      for (const e of ok) data.events.put(e);
       toast(`Imported ${ok.length}`);
     } catch (e) { toast(e.message || 'Could not read that file'); }
     file.value = '';

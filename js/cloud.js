@@ -1,6 +1,7 @@
 // Mapping between the kanji state (store.js) and one cloud document per chapter,
 // plus the merge used the first time a device signs in. Pure functions.
 import { importJSON } from './store.js';
+import { cleanEvent } from './events.js';
 
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 
@@ -52,4 +53,14 @@ export function mergeKanji(local, cloud, now = Date.now()) {
   }
   merged.chapters.sort((a, b) => (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0) || a.id.localeCompare(b.id));
   return importJSON(JSON.stringify(merged), now);
+}
+
+// Schedule data saved on this device before signing in: upload events the
+// account doesn't have yet, and settings only if the account has none.
+export function scheduleUploads(localEvents, cloudEvents, localSettings, cloudHasSettings) {
+  const have = new Set((cloudEvents || []).map(e => e.id));
+  const events = (Array.isArray(localEvents) ? localEvents : [])
+    .map(cleanEvent).filter(e => e && !have.has(e.id));
+  const settings = !cloudHasSettings && localSettings && typeof localSettings === 'object' ? localSettings : null;
+  return { events, settings };
 }

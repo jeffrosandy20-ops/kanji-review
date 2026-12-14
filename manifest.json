@@ -2,7 +2,7 @@
   "name": "My Tools",
   "short_name": "My Tools",
   "start_url": "./#hub",
-  "display": "standalone",
+  "display": "browser",
   "background_color": "#faf7f2",
   "theme_color": "#b33a3a",
   "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]

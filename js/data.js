@@ -4,7 +4,8 @@
 // API: {mode, signIn(), signOut(), onUser(cb), onError(cb), kanji, events, settings}
 // where kanji/settings = {get(), set(v), onChange(cb)} and events = {list(), put(ev), remove(id), onChange(cb)}.
 import { loadState, saveState, emptyState, STORAGE_KEY } from './store.js';
-import { chapterDocs, stateFromChapterDocs, diffDocs, mergeKanji } from './cloud.js';
+import { chapterDocs, stateFromChapterDocs, diffDocs, mergeKanji, scheduleUploads } from './cloud.js';
+import { cleanEvent } from './events.js';
 import { DEFAULT_SETTINGS } from './pay.js';
 
 const SDK = 'https://www.gstatic.com/firebasejs/13.5.0';
@@ -82,7 +83,13 @@ function createCloud(config) {
       localCache: fsMod.persistentLocalCache({ tabManager: fsMod.persistentMultipleTabManager() }),
     });
     fb = { auth, db, ...authMod, ...fsMod };
-    authMod.getRedirectResult(auth).catch((e) => ev.error.emit(authMessage(e)));
+    const redirecting = sessionStorage.getItem('hub.redirect');
+    sessionStorage.removeItem('hub.redirect');
+    authMod.getRedirectResult(auth).then((r) => {
+      if (redirecting && !r && !auth.currentUser) {
+        ev.error.emit('Sign-in did not finish. Open the site in Safari or Chrome itself (not from a Home Screen icon) and try again.');
+      }
+    }).catch((e) => ev.error.emit(authMessage(e)));
     authMod.onAuthStateChanged(auth, (user) => {
       unsubs.forEach(u => u()); unsubs = [];
       uid = user ? user.uid : null;
@@ -94,13 +101,27 @@ function createCloud(config) {
   })().catch((e) => ev.error.emit('Could not load sign-in. Check your connection and reload. (' + (e.message || e) + ')'));
 
   const col = (name) => fb.collection(fb.db, 'users', uid, name);
-  const fail = (e) => ev.error.emit(e?.code === 'permission-denied' ? 'not-allowed' : (e?.message || String(e)));
+  const allReady = () => ready.kanji && ready.events && ready.settings;
+  const fail = (e) => ev.error.emit(e?.code === 'permission-denied' ? 'not-allowed'
+    : !allReady() ? 'load-failed' : (e?.message || String(e)));
   const maybeReady = (user) => {
-    if (ready.kanji && ready.events && ready.settings) ev.user.emit({ uid: user.uid, name: user.displayName || user.email || 'Signed in' });
+    if (allReady()) ev.user.emit({ uid: user.uid, name: user.displayName || user.email || 'Signed in' });
   };
 
   function subscribe(user) {
-    let merged = false;
+    let merged = false, migrated = false;
+    const server = { events: false, settings: false, hasSettings: false };
+    // First sign-in on this device: move schedule data saved here before sync existed.
+    const migrateSchedule = () => {
+      if (migrated || !server.events || !server.settings) return;
+      migrated = true;
+      const up = scheduleUploads(readJSON('hub.events', []), events, readJSON('hub.settings', null), server.hasSettings);
+      if (!up.events.length && !up.settings) { localStorage.removeItem('hub.events'); localStorage.removeItem('hub.settings'); return; }
+      const batch = fb.writeBatch(fb.db);
+      for (const e of up.events) { const { id, ...rest } = e; batch.set(fb.doc(col('events'), id), rest); }
+      if (up.settings) batch.set(fb.doc(fb.db, 'users', uid, 'settings', 'main'), JSON.parse(JSON.stringify(withDefaults(up.settings))));
+      batch.commit().then(() => { localStorage.removeItem('hub.events'); localStorage.removeItem('hub.settings'); }).catch(fail);
+    };
     unsubs.push(fb.onSnapshot(col('kanjiChapters'), (snap) => {
       const docs = {};
       snap.forEach(d => { docs[d.id] = d.data(); });
@@ -111,8 +132,9 @@ function createCloud(config) {
         merged = true;
         const local = loadState(localStorage);
         if (local.chapters.length) {
-          writeKanji(mergeKanji(local, kanji));
-          try { localStorage.removeItem(STORAGE_KEY); } catch { /* ignore */ }
+          writeKanji(mergeKanji(local, kanji))
+            .then(() => { try { localStorage.removeItem(STORAGE_KEY); } catch { /* ignore */ } })
+            .catch(fail);
         }
       }
       ev.kanji.emit(kanji);
@@ -120,12 +142,14 @@ function createCloud(config) {
     }, fail));
     unsubs.push(fb.onSnapshot(col('events'), (snap) => {
       events = [];
-      snap.forEach(d => events.push({ ...d.data(), id: d.id }));
+      snap.forEach(d => { const e = cleanEvent({ ...d.data(), id: d.id }); if (e) events.push(e); });
+      if (!snap.metadata.fromCache) { server.events = true; migrateSchedule(); }
       ev.events.emit(events);
       if (!ready.events) { ready.events = true; maybeReady(user); }
     }, fail));
     unsubs.push(fb.onSnapshot(fb.doc(fb.db, 'users', uid, 'settings', 'main'), (snap) => {
       settings = withDefaults(snap.exists() ? snap.data() : null);
+      if (!snap.metadata.fromCache) { server.settings = true; server.hasSettings = snap.exists(); migrateSchedule(); }
       ev.settings.emit(settings);
       if (!ready.settings) { ready.settings = true; maybeReady(user); }
     }, fail));
@@ -138,7 +162,7 @@ function createCloud(config) {
     const batch = fb.writeBatch(fb.db);
     for (const [id, d] of Object.entries(upserts)) batch.set(fb.doc(col('kanjiChapters'), id), d);
     for (const id of deletes) batch.delete(fb.doc(col('kanjiChapters'), id));
-    batch.commit().catch(fail);
+    return batch.commit();
   }
 
   return {
@@ -151,6 +175,7 @@ function createCloud(config) {
         await fb.signInWithPopup(fb.auth, provider);
       } catch (e) {
         if (['auth/popup-blocked', 'auth/operation-not-supported-in-this-environment', 'auth/cancelled-popup-request'].includes(e.code)) {
+          sessionStorage.setItem('hub.redirect', '1');
           await fb.signInWithRedirect(fb.auth, provider);
         } else if (e.code !== 'auth/popup-closed-by-user') {
           ev.error.emit(authMessage(e));
@@ -160,7 +185,7 @@ function createCloud(config) {
     async signOut() { await load; await fb.signOut(fb.auth); },
     onUser: ev.user.on,
     onError: ev.error.on,
-    kanji: { get: () => kanji, set: (s) => { writeKanji(s); ev.kanji.emit(kanji); }, onChange: ev.kanji.on },
+    kanji: { get: () => kanji, set: (s) => { writeKanji(s).catch(fail); ev.kanji.emit(kanji); }, onChange: ev.kanji.on },
     events: {
       list: () => events,
       put: (e) => { const { id, ...rest } = e; fb.setDoc(fb.doc(col('events'), id), JSON.parse(JSON.stringify(rest))).catch(fail); },
