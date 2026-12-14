@@ -1,0 +1,383 @@
+// Money plan tool UI. Screens:
+//  #money[/<YYYY-MM>]   plan for a month (default: next month from the 15th)
+//  #money/setup         starting balances      #money/settings   split, caps, fixed costs…
+import { POTS, floorK, planChain, planMonthFor, workMonthFor, prevMonth } from './money.js';
+import { expandEvents, shiftsFrom } from './events.js';
+import { monthSummary, addDays } from './pay.js';
+import { todayTokyo } from './schedule.js';
+
+const app = document.getElementById('app');
+let data = null, screen = null, params = [];
+let rate = null; // {jpyPerIdr, date} or null when unavailable
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const yen = (n) => (n < 0 ? '−' : '') + '¥' + Math.abs(Math.round(n)).toLocaleString('en-US');
+// Whole thousands read like the user's sheet ("52k"); anything else in full yen.
+const k = (n) => (n === 0 ? '0' : n % 1000 === 0 ? `${n < 0 ? '−' : ''}${Math.abs(n) / 1000}k` : yen(n));
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const monthLabel = (m) => `${MON[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}`;
+const nextMonth = (m) => { const [y, mo] = m.split('-').map(Number); return mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, '0')}`; };
+const MONTH_RE = /^\d{4}-\d{2}$/;
+const POT_LABEL = { food: 'Food & daily life', fun: 'Fun', emergency: 'Emergency fund', nisa: 'Investing (NISA)', buffer: 'Buffer' };
+const num = (v) => { const n = Number(String(v ?? '').replace(/[,\s¥]/g, '')); return v !== '' && v != null && Number.isFinite(n) ? n : NaN; };
+
+const money = () => data.money.get();
+const save = (m) => data.money.set(m);
+
+// ---------- exchange rate (free, no key); cached for the day ----------
+async function loadRate() {
+  try {
+    const c = JSON.parse(localStorage.getItem('hub.rate') || 'null');
+    if (c && c.date === todayTokyo() && c.jpyPerIdr > 0) { rate = c; return; }
+    if (c && c.jpyPerIdr > 0) rate = c; // yesterday's is better than nothing while we fetch
+  } catch { /* ignore */ }
+  try {
+    const r = await fetch('https://open.er-api.com/v6/latest/IDR');
+    const j = await r.json();
+    const jpy = j?.rates?.JPY;
+    if (j?.result === 'success' && jpy > 0) {
+      rate = { jpyPerIdr: jpy, date: todayTokyo() };
+      try { localStorage.setItem('hub.rate', JSON.stringify(rate)); } catch { /* ignore */ }
+    }
+  } catch { /* offline: keep cached or null */ }
+  if (screen === 'plan') renderPlan(params[0]);
+}
+
+// Work pay paid on the 25th before each plan month = take-home of the work month two months earlier.
+function estimates(from, until) {
+  const out = {};
+  const s = data.settings.get();
+  const firstWork = workMonthFor(from);
+  const lastWork = workMonthFor(until);
+  const shifts = shiftsFrom(expandEvents(data.events.list(), `${firstWork}-01`, addDays(`${nextMonth(lastWork)}-01`, -1)));
+  const allowance = rate ? money().allowanceIdr * rate.jpyPerIdr : null;
+  for (let m = from; m <= until; m = nextMonth(m)) {
+    out[m] = { pay: monthSummary(shifts, s.job, workMonthFor(m)).net, allowance };
+  }
+  return out;
+}
+
+function nav(active, month) {
+  const tab = (key, href, label) => `<a class="tab ${active === key ? 'on' : ''}" href="${href}">${label}</a>`;
+  return `<nav class="tabs tabs2">${tab('plan', `#money/${month || ''}`, 'Plan')}${tab('settings', '#money/settings', '⚙')}</nav>`;
+}
+
+// Inputs keep their focus when the screen redraws after a save.
+function keepFocus(fn) {
+  const id = document.activeElement?.id;
+  fn();
+  if (id) { const el = document.getElementById(id); if (el) { el.focus(); try { el.setSelectionRange(el.value.length, el.value.length); } catch { /* number inputs */ } } }
+}
+
+// ---------- plan screen ----------
+function renderPlan(monthParam) {
+  const m0 = money();
+  if (!m0.start) { renderSetup(); return; }
+  const month = MONTH_RE.test(monthParam || '') ? monthParam : planMonthFor(todayTokyo());
+  const head = `${nav('plan', month)}
+    <div class="row navrow">
+      <a class="btn" href="#money/${prevMonth(month)}" aria-label="Previous month">‹</a>
+      <div class="grow center"><b>${monthLabel(month)} plan</b></div>
+      <a class="btn" href="#money/${nextMonth(month)}" aria-label="Next month">›</a>
+    </div>`;
+  if (month < m0.start.month) {
+    app.innerHTML = `${head}<p class="muted center">Your plan starts in ${monthLabel(m0.start.month)}.</p>
+      <a class="btn block" href="#money/${m0.start.month}">Go to ${monthLabel(m0.start.month)}</a>`;
+    return;
+  }
+  const chain = planChain(m0, m0.months, estimates(m0.start.month, month), month);
+  const p = chain[month];
+  const rec = m0.months[month] || {};
+  const payday = `25 ${MON[Number(prevMonth(month).slice(5)) - 1]}`;
+  const workM = monthLabel(workMonthFor(month)).split(' ')[0];
+  const tag = (isEst) => (isEst ? '<span class="tag est">estimate</span>' : '<span class="tag act">actual</span>');
+  const field = (id, value, ph) => `<input id="${id}" class="amt" type="text" inputmode="numeric" autocomplete="off" placeholder="${ph}" value="${Number.isFinite(value) ? value : ''}" ${p.confirmed ? 'disabled' : ''}>`;
+  const allowanceMissing = !Number.isFinite(rec.allowanceActual) && !p.confirmed && !rate;
+  const b = p.balancesBefore, a = p.after, caps = m0.caps;
+  const yearEnd = ['11', '12'].includes(month.slice(5)) && a.fun > 0;
+  const o = p.overflow;
+
+  keepFocus(() => {
+    app.innerHTML = `${head}
+    ${p.confirmed ? '<p class="center"><span class="tag act">✓ Confirmed</span></p>' : ''}
+    <section class="card">
+      <h2>Income</h2>
+      <div class="inc">
+        <div><b>Work pay</b> ${tag(p.payIsEstimate)}<div class="muted small">Paid ${payday} for ${workM} work · counts ${k(floorK(p.payYen))}</div></div>
+        <div class="right">${yen(p.payYen)}</div>
+      </div>
+      ${p.confirmed ? '' : `<label class="small muted" for="payActual">Actual work pay (from your bank / payslip)</label>${field('payActual', rec.payActual, 'leave empty to use the estimate')}`}
+      <div class="inc">
+        <div><b>Allowance</b> ${tag(p.allowanceIsEstimate)}<div class="muted small">Rp ${m0.allowanceIdr.toLocaleString('en-US')}${rate && p.allowanceIsEstimate ? ` at ¥${(rate.jpyPerIdr * 1000).toFixed(2)} per Rp 1,000` : ''} · counts ${k(floorK(p.allowanceYen))}</div></div>
+        <div class="right">${allowanceMissing ? '—' : yen(p.allowanceYen)}</div>
+      </div>
+      ${allowanceMissing ? '<p class="warn small">Exchange rate not available offline. Type the yen you got.</p>' : ''}
+      ${p.confirmed ? '' : `<label class="small muted" for="allowanceActual">Actual yen after converting</label>${field('allowanceActual', rec.allowanceActual, 'leave empty to use the estimate')}`}
+      <table class="sum">
+        <tr><td>Income</td><td><b>${k(p.incomeK)}</b></td></tr>
+        ${m0.fixedCosts.map(f => `<tr><td class="muted">− ${esc(f.name)}</td><td class="muted">${k(floorK(f.amount))}</td></tr>`).join('')}
+        <tr class="total"><td>Remaining</td><td>${k(p.remaining)}</td></tr>
+      </table>
+      <p class="small ${p.tight ? 'warn' : 'muted'}">${p.tight ? `Tight month: income under ${k(m0.tightBelow)}, using the tight split.` : `Normal month (income ${k(m0.tightBelow)} or more).`}</p>
+      ${p.warning ? `<p class="bad small">${esc(p.warning)}</p>` : ''}
+    </section>
+
+    <section class="card">
+      <h2>Left over from ${monthLabel(prevMonth(month)).split(' ')[0]}</h2>
+      <div class="grid2">
+        <div><label for="foodLeft">Food money</label>${field('foodLeft', rec.foodLeft, '0')}</div>
+        <div><label for="utilLeft">Utilities money</label>${field('utilLeft', rec.utilLeft, '0')}</div>
+        <div><label for="funLeft">Fun money (saved)</label>${field('funLeft', rec.funLeft, '0')}</div>
+        <div><label for="funUsed">Spent from fun savings</label>${field('funUsed', rec.funUsed, '0')}</div>
+      </div>
+      <p class="muted small">Food and utilities leftovers go to the buffer${p.leftovers ? ` (+${k(p.leftovers)})` : ''}.</p>
+    </section>
+
+    <section class="card">
+      <h2>Split ${p.tight ? '<span class="tag est">tight</span>' : ''}</h2>
+      <table class="sum pots">
+        ${POTS.map(key => `<tr><td>${POT_LABEL[key]}<div class="muted small">${esc(m0.accounts[key])}</div></td><td><b>${k(p.final[key])}</b>${p.final[key] !== p.alloc[key] ? `<div class="muted small">${k(p.alloc[key])}${key === 'buffer' && p.leftovers ? ` + ${k(p.leftovers)} leftovers` : ''}</div>` : ''}</td></tr>`).join('')}
+      </table>
+      ${o.bufferToEmergency + o.bufferToNisa ? `<p class="small muted">Buffer full (${k(caps.buffer)}): ${k(o.bufferToEmergency + o.bufferToNisa)} moved → ${k(o.bufferToEmergency)} emergency, ${k(o.bufferToNisa)} NISA.</p>` : ''}
+      ${o.emergencyToNisa + o.emergencyToFun ? `<p class="small muted">Emergency fund full (${k(caps.emergency)}): ${k(o.emergencyToNisa + o.emergencyToFun)} moved → ${k(o.emergencyToNisa)} NISA, ${k(o.emergencyToFun)} fun.</p>` : ''}
+    </section>
+
+    <section class="card">
+      <h2>Balances after this month</h2>
+      ${balRow('Emergency fund', b.emergency, a.emergency, caps.emergency)}
+      ${balRow('Buffer', b.buffer, a.buffer, caps.buffer)}
+      ${balRow('NISA', b.nisa, a.nisa)}
+      ${balRow('Fun savings', b.fun, a.fun)}
+      ${yearEnd ? `<p class="warn small">Fun savings ${k(a.fun)} — spend it before the year ends.</p>` : ''}
+    </section>
+
+    ${p.confirmed
+      ? '<button id="unconfirm" class="block">Change this month</button>'
+      : `<button id="confirm" class="primary block" ${allowanceMissing ? 'disabled' : ''}>Confirm ${monthLabel(month).split(' ')[0]}</button>
+         <p class="muted small center">Confirming locks this month's numbers so later months build on them.</p>`}`;
+  });
+
+  const setRec = (patch) => {
+    const cur = money();
+    const r = { ...(cur.months[month] || {}), ...patch };
+    for (const key of Object.keys(r)) if (r[key] === undefined) delete r[key];
+    save({ ...cur, months: { ...cur.months, [month]: r } });
+  };
+  for (const id of ['payActual', 'allowanceActual', 'foodLeft', 'utilLeft', 'funLeft', 'funUsed']) {
+    const el = app.querySelector('#' + id);
+    if (!el) continue;
+    el.addEventListener('change', () => {
+      const v = num(el.value);
+      if (el.value.trim() !== '' && (!Number.isFinite(v) || v < 0)) { toast('Type a number like 52340'); el.value = ''; return; }
+      setRec({ [id]: el.value.trim() === '' ? undefined : v });
+    });
+  }
+  app.querySelector('#confirm')?.addEventListener('click', () => {
+    setRec({ confirmed: true, payUsed: p.payYen, allowanceUsed: p.allowanceYen });
+    toast(`${monthLabel(month)} confirmed`);
+  });
+  app.querySelector('#unconfirm')?.addEventListener('click', () => setRec({ confirmed: undefined, payUsed: undefined, allowanceUsed: undefined }));
+}
+
+function balRow(label, before, after, cap) {
+  const pct = cap ? Math.min(100, Math.round((after / cap) * 100)) : 0;
+  return `<div class="bal">
+    <div class="row"><span class="grow">${label}</span><span class="muted small">${k(before)} →</span>&nbsp;<b>${k(after)}</b>${cap ? `<span class="muted small">&nbsp;/ ${k(cap)}</span>` : ''}</div>
+    ${cap ? `<div class="meter"><div class="${after >= cap ? 'good' : 'warn'}" style="width:${pct}%"></div></div>` : ''}
+  </div>`;
+}
+
+// ---------- settings file (import once from the private file; export = backup) ----------
+const fileBox = () => `<section class="card">
+    <h2>Settings file</h2>
+    <p class="muted small">Import your money settings file, or export everything as a backup.</p>
+    <div class="row"><button type="button" id="mimport" class="grow">Import file</button><button type="button" id="mexport" class="grow">Export</button></div>
+    <input id="mfile" type="file" accept="application/json,.json" hidden>
+  </section>`;
+
+function wireFileBox(after) {
+  app.querySelector('#mexport').onclick = () => {
+    const blob = new Blob([JSON.stringify(money(), null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = `money-plan-${todayTokyo()}.json`;
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  const file = app.querySelector('#mfile');
+  app.querySelector('#mimport').onclick = () => file.click();
+  file.onchange = async () => {
+    try {
+      const raw = JSON.parse(await file.files[0].text());
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('That is not a money settings file.');
+      const cur = money();
+      // Keep this account's history unless the file carries its own.
+      save({ ...cur, ...raw, start: raw.start ?? cur.start, months: raw.months ?? cur.months });
+      toast('Settings imported');
+      after();
+    } catch (e) { toast(e.message?.startsWith('That') ? e.message : 'Could not read that file'); }
+    file.value = '';
+  };
+}
+
+// ---------- starting balances ----------
+function renderSetup() {
+  screen = 'setup';
+  const m0 = money();
+  const st = m0.start || { month: planMonthFor(todayTokyo()), emergency: '', buffer: '', nisa: '', fun: '' };
+  app.innerHTML = `${nav('settings')}
+    <h1>Starting balances</h1>
+    ${money().fixedCosts.length ? '' : `<p class="warn small">No fixed costs set yet: import your settings file below, or set them in ⚙.</p>`}
+    <p class="muted">Type what you have now. Each confirmed month builds on these.</p>
+    <form id="stf" class="card form">
+      <label for="smonth">First month to plan</label>
+      <input id="smonth" type="month" value="${esc(st.month)}" required>
+      <div class="grid2">
+        <div><label for="semergency">Emergency fund</label><input id="semergency" class="amt" inputmode="numeric" value="${esc(st.emergency)}" placeholder="0"></div>
+        <div><label for="sbuffer">Buffer</label><input id="sbuffer" class="amt" inputmode="numeric" value="${esc(st.buffer)}" placeholder="0"></div>
+        <div><label for="snisa">NISA</label><input id="snisa" class="amt" inputmode="numeric" value="${esc(st.nisa)}" placeholder="0"></div>
+        <div><label for="sfun">Fun savings</label><input id="sfun" class="amt" inputmode="numeric" value="${esc(st.fun)}" placeholder="0"></div>
+      </div>
+      <p id="serr" class="bad small"></p>
+      <button class="primary block">Save</button>
+    </form>
+    ${fileBox()}`;
+  wireFileBox(() => renderSetup());
+  app.querySelector('#stf').onsubmit = (e) => {
+    e.preventDefault();
+    const month = app.querySelector('#smonth').value;
+    const vals = {};
+    for (const key of ['emergency', 'buffer', 'nisa', 'fun']) {
+      const raw = app.querySelector('#s' + key).value.trim();
+      const v = raw === '' ? 0 : num(raw);
+      if (!Number.isFinite(v) || v < 0) { app.querySelector('#serr').textContent = 'Balances must be numbers like 140000.'; return; }
+      vals[key] = v;
+    }
+    if (!MONTH_RE.test(month)) { app.querySelector('#serr').textContent = 'Pick the first month.'; return; }
+    save({ ...money(), start: { month, ...vals } });
+    location.hash = `#money/${month}`;
+  };
+}
+
+// ---------- settings ----------
+function renderSettings() {
+  const m0 = money();
+  const splitRow = (which) => POTS.map(key => `<td><input class="pct" id="${which}-${key}" inputmode="numeric" value="${m0.split[which][key]}"></td>`).join('');
+  app.innerHTML = `${nav('settings')}
+    <h1>Money settings</h1>
+    <form id="mf" class="form">
+      <section class="card">
+        <h2>Fixed costs</h2>
+        <div id="fixed">${m0.fixedCosts.map((f, i) => fixedRow(f, i)).join('')}</div>
+        <button type="button" id="addfixed" class="block">+ Add a cost</button>
+        <p class="muted small">Each is rounded down to ¥1,000 in the plan.</p>
+      </section>
+      <section class="card">
+        <h2>Income</h2>
+        <label for="idr">Monthly allowance (Rp)</label><input id="idr" class="amt" inputmode="numeric" value="${m0.allowanceIdr}">
+        <label for="tight">Tight month when income is under (¥)</label><input id="tight" class="amt" inputmode="numeric" value="${m0.tightBelow}">
+      </section>
+      <section class="card">
+        <h2>Split (%)</h2>
+        <div class="scroll-x"><table class="sum split">
+          <tr><th></th>${POTS.map(key => `<th>${POT_LABEL[key].split(' ')[0]}</th>`).join('')}</tr>
+          <tr><td>Normal</td>${splitRow('normal')}</tr>
+          <tr><td>Tight</td>${splitRow('tight')}</tr>
+        </table></div>
+      </section>
+      <section class="card">
+        <h2>Caps and overflow</h2>
+        <div class="grid2">
+          <div><label for="capE">Emergency fund cap</label><input id="capE" class="amt" inputmode="numeric" value="${m0.caps.emergency}"></div>
+          <div><label for="capB">Buffer cap</label><input id="capB" class="amt" inputmode="numeric" value="${m0.caps.buffer}"></div>
+          <div><label for="bofE">Buffer overflow → emergency %</label><input id="bofE" class="amt" inputmode="numeric" value="${m0.bufferOverflow.emergency}"></div>
+          <div><label for="eofN">Emergency overflow → NISA %</label><input id="eofN" class="amt" inputmode="numeric" value="${m0.emergencyOverflow.nisa}"></div>
+        </div>
+        <p class="muted small">The rest of each overflow goes to NISA / fun.</p>
+      </section>
+      <section class="card">
+        <h2>Where each pot goes</h2>
+        ${POTS.map(key => `<label for="acc-${key}">${POT_LABEL[key]}</label><input id="acc-${key}" value="${esc(m0.accounts[key])}">`).join('')}
+      </section>
+      <p id="merr" class="bad small"></p>
+      <button class="primary block">Save settings</button>
+    </form>
+    <a class="btn block" href="#money/setup" style="margin:10px 0">Starting balances</a>
+    ${fileBox()}`;
+  wireFileBox(() => renderSettings());
+
+  const fixed = app.querySelector('#fixed');
+  app.querySelector('#addfixed').onclick = () => {
+    fixed.insertAdjacentHTML('beforeend', fixedRow({ name: '', amount: '' }, fixed.children.length));
+  };
+  fixed.addEventListener('click', (e) => { if (e.target.matches('.rmfixed')) e.target.closest('.fixedrow').remove(); });
+
+  app.querySelector('#mf').onsubmit = (e) => {
+    e.preventDefault();
+    const err = (msg) => { app.querySelector('#merr').textContent = msg; };
+    const val = (id) => num(app.querySelector('#' + id).value);
+    const fixedCosts = [];
+    for (const row of fixed.querySelectorAll('.fixedrow')) {
+      const name = row.querySelector('.fname').value.trim();
+      const amount = num(row.querySelector('.famt').value);
+      if (!name && row.querySelector('.famt').value.trim() === '') continue;
+      if (!name || !Number.isFinite(amount) || amount < 0) return err('Each fixed cost needs a name and an amount.');
+      fixedCosts.push({ name, amount });
+    }
+    const split = {};
+    for (const which of ['normal', 'tight']) {
+      split[which] = {};
+      for (const key of POTS) {
+        const v = val(`${which}-${key}`);
+        if (!Number.isFinite(v) || v < 0) return err('Split percentages must be numbers.');
+        split[which][key] = v;
+      }
+      const total = Object.values(split[which]).reduce((x, y) => x + y, 0);
+      if (total !== 100) return err(`The ${which} split adds up to ${total}%, it must be 100%.`);
+    }
+    const nums = { idr: val('idr'), tight: val('tight'), capE: val('capE'), capB: val('capB'), bofE: val('bofE'), eofN: val('eofN') };
+    if (Object.values(nums).some(v => !Number.isFinite(v) || v < 0)) return err('Check the numbers: they must be 0 or more.');
+    if (nums.bofE > 100 || nums.eofN > 100) return err('Overflow percentages must be 100 or less.');
+    const accounts = Object.fromEntries(POTS.map(key => [key, app.querySelector('#acc-' + key).value.trim()]));
+    save({
+      ...money(), fixedCosts, split, accounts,
+      allowanceIdr: nums.idr, tightBelow: nums.tight,
+      caps: { emergency: nums.capE, buffer: nums.capB },
+      bufferOverflow: { emergency: nums.bofE, nisa: 100 - nums.bofE },
+      emergencyOverflow: { nisa: nums.eofN, fun: 100 - nums.eofN },
+    });
+    err('');
+    toast('Saved');
+  };
+}
+
+const fixedRow = (f, i) => `<div class="row fixedrow">
+  <input class="fname grow" aria-label="Cost name" placeholder="Name" value="${esc(f.name)}">
+  <input class="famt amt" aria-label="Amount" inputmode="numeric" placeholder="¥" value="${esc(f.amount)}" style="max-width:110px">
+  <button type="button" class="rmfixed link" aria-label="Remove cost ${i + 1}">✕</button></div>`;
+
+let toastTimer;
+function toast(msg) {
+  let el = document.querySelector('.toast');
+  if (!el) { el = document.createElement('div'); el.className = 'toast'; document.body.append(el); }
+  el.textContent = msg;
+  el.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.add('hidden'), 2500);
+}
+
+// ---------- entry points (called by main.js) ----------
+export function mountMoney(d) {
+  data = d;
+  const redraw = () => { if (location.hash.startsWith('#money') && screen === 'plan') renderPlan(params[0]); };
+  data.money.onChange(redraw);
+  data.events.onChange(redraw);
+  data.settings.onChange(redraw);
+  loadRate();
+}
+
+export function routeMoney(parts = []) {
+  params = parts;
+  const [s] = parts;
+  if (s === 'setup') { screen = 'setup'; renderSetup(); }
+  else if (s === 'settings') { screen = 'settings'; renderSettings(); }
+  else { screen = 'plan'; renderPlan(s); }
+}

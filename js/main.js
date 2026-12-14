@@ -1,4 +1,4 @@
-// Entry point: sign-in gate → start screen (#hub) → tools (#kanji…, #schedule…).
+// Entry point: sign-in gate → start screen (#hub) → tools (#kanji…, #schedule…, #money…).
 import { createData } from './data.js';
 import { FIREBASE_CONFIG } from './firebase-config.js';
 import { mountKanji, routeKanji } from './app.js';
@@ -7,7 +7,7 @@ const app = document.getElementById('app');
 const brand = document.querySelector('.brand');
 const menuBtn = document.querySelector('.menu-btn');
 const data = createData(FIREBASE_CONFIG);
-let user = null, kanjiMounted = false, schedule = null;
+let user = null, kanjiMounted = false, schedule = null, moneyTool = null;
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -23,10 +23,10 @@ function toast(msg) {
 
 function setBrand(tool) {
   brand.innerHTML = tool === 'kanji' ? '<span class="jp">漢字</span> Review'
-    : tool === 'schedule' ? 'Schedule' : 'My Tools';
+    : tool === 'schedule' ? 'Schedule' : tool === 'money' ? 'Money plan' : 'My Tools';
   brand.setAttribute('href', '#hub');
   // Inside a tool, show a clear way back to the start screen.
-  menuBtn.classList.toggle('hidden', !(tool === 'kanji' || tool === 'schedule') || !user);
+  menuBtn.classList.toggle('hidden', !['kanji', 'schedule', 'money'].includes(tool) || !user);
 }
 
 function signInScreen() {
@@ -34,7 +34,7 @@ function signInScreen() {
   app.innerHTML = `
     <section class="card hero">
       <h1>My Tools</h1>
-      <p class="muted">Private. Sign in with your Google account to open your kanji and schedule.</p>
+      <p class="muted">Private. Sign in with your Google account to open your kanji, schedule and money plan.</p>
       <button id="signin" class="primary block">Sign in with Google</button>
     </section>`;
   app.querySelector('#signin').onclick = async (e) => {
@@ -63,6 +63,7 @@ function hub() {
     <div class="tiles">
       <a class="tile" href="#kanji"><span class="tile-icon jp">漢字</span><span>Kanji</span></a>
       <a class="tile" href="#schedule"><span class="tile-icon">📅</span><span>Schedule</span></a>
+      <a class="tile" href="#money"><span class="tile-icon">💴</span><span>Money plan</span></a>
     </div>
     ${data.mode === 'cloud'
       ? `<p class="muted center">Synced to your Google account. <button id="out" class="link">Sign out</button></p>`
@@ -85,6 +86,9 @@ async function route() {
   } else if (tool === 'schedule') {
     if (!schedule) { schedule = await import('./schedule.js'); schedule.mountSchedule(data); }
     schedule.routeSchedule(parts.slice(1));
+  } else if (tool === 'money') {
+    if (!moneyTool) { moneyTool = await import('./moneyplan.js'); moneyTool.mountMoney(data); }
+    moneyTool.routeMoney(parts.slice(1));
   } else {
     hub();
   }

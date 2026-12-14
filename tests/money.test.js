@@ -1,0 +1,142 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { DEFAULT_MONEY, floorK, splitK, planMonth, planChain, planMonthFor, workMonthFor } from '../js/money.js';
+
+// Made-up example settings (the owner's real numbers stay out of this public repo).
+const M = {
+  ...DEFAULT_MONEY,
+  allowanceIdr: 5000000,
+  fixedCosts: [{ name: 'Rent', amount: 30050 }, { name: 'Electricity', amount: 2000 }, { name: 'Phone', amount: 2000 }, { name: 'Insurance', amount: 1000 }],
+  split: { normal: { food: 45, fun: 12, emergency: 25, nisa: 15, buffer: 3 }, tight: { food: 55, fun: 5, emergency: 35, nisa: 0, buffer: 5 } },
+  tightBelow: 95000,
+  caps: { emergency: 300000, buffer: 50000 },
+  bufferOverflow: { emergency: 70, nisa: 30 },
+  emergencyOverflow: { nisa: 75, fun: 25 },
+};
+const base = (over = {}) => ({ payYen: 0, allowanceYen: 0, foodLeft: 0, utilLeft: 0, funLeft: 0,
+  balances: { emergency: 0, buffer: 0, nisa: 0, fun: 0 }, settings: M, ...over });
+
+test('defaults are neutral placeholders (no personal numbers in the repo)', () => {
+  assert.equal(DEFAULT_MONEY.allowanceIdr, 0);
+  assert.deepEqual(DEFAULT_MONEY.fixedCosts, []);
+  for (const w of ['normal', 'tight']) assert.equal(Object.values(DEFAULT_MONEY.split[w]).reduce((a, b) => a + b, 0), 100);
+});
+
+test('floorK rounds down to whole thousands', () => {
+  assert.equal(floorK(52340), 52000);
+  assert.equal(floorK(69800), 69000);
+  assert.equal(floorK(30050), 30000);
+  assert.equal(floorK(-500), 0);
+  assert.equal(floorK(undefined), 0);
+});
+
+test('splitK: whole thousands that add up exactly (your 116k example)', () => {
+  assert.deepEqual(splitK(116000, M.split.normal), { food: 52000, fun: 14000, emergency: 29000, nisa: 18000, buffer: 3000 });
+  const s = splitK(87000, M.split.normal);
+  assert.equal(Object.values(s).reduce((a, b) => a + b, 0), 87000);
+  assert.ok(Object.values(s).every(v => v % 1000 === 0));
+});
+
+test('income and fixed costs are rounded down; remaining = income − fixed', () => {
+  const p = planMonth(base({ payYen: 52340, allowanceYen: 69800 }));
+  assert.equal(p.incomeK, 121000);
+  assert.equal(p.fixedK, 35000); // 30k + 2k + 2k + 1k
+  assert.equal(p.remaining, 86000);
+  assert.equal(p.tight, false);
+});
+
+test('both funds full → overflow 5k/3k then 25k/9k (same shape as the owner\'s worked example)', () => {
+  const p = planMonth(base({
+    payYen: 76000, allowanceYen: 75000, foodLeft: 5000,
+    balances: { emergency: 300000, buffer: 50000, nisa: 100000, fun: 0 },
+  }));
+  assert.equal(p.remaining, 116000);
+  assert.deepEqual(p.alloc, { food: 52000, fun: 14000, emergency: 29000, nisa: 18000, buffer: 3000 });
+  assert.deepEqual(p.overflow, { bufferToEmergency: 5000, bufferToNisa: 3000, emergencyToNisa: 25000, emergencyToFun: 9000 });
+  assert.deepEqual(p.final, { food: 52000, fun: 23000, emergency: 0, nisa: 46000, buffer: 0 });
+  assert.deepEqual(p.after, { emergency: 300000, buffer: 50000, nisa: 146000, fun: 0 });
+});
+
+test('tight month below ¥95k income', () => {
+  const p = planMonth(base({ payYen: 30000, allowanceYen: 64999 })); // 30k + 64k = 94k
+  assert.equal(p.tight, true);
+  assert.deepEqual(p.alloc, splitK(59000, M.split.tight));
+  assert.equal(planMonth(base({ payYen: 30000, allowanceYen: 65000 })).tight, false); // exactly 95k
+});
+
+test('leftovers go to the buffer; fun leftover grows fun savings', () => {
+  const p = planMonth(base({ payYen: 100000, foodLeft: 4500, utilLeft: 1200, funLeft: 2000, balances: { emergency: 0, buffer: 10000, nisa: 0, fun: 3000 } }));
+  assert.equal(p.final.buffer, p.alloc.buffer + 4000 + 1000);
+  assert.equal(p.after.buffer, 10000 + p.final.buffer);
+  assert.equal(p.after.fun, 5000);
+});
+
+test('income below fixed costs → nothing to split, warning, no negatives', () => {
+  const p = planMonth(base({ payYen: 20000 }));
+  assert.equal(p.remaining, 0);
+  assert.deepEqual(p.final, { food: 0, fun: 0, emergency: 0, nisa: 0, buffer: 0 });
+  assert.match(p.warning, /short/i);
+});
+
+test('odd starting balances: overflow exact, pots whole thousands', () => {
+  const p = planMonth(base({ payYen: 200000, balances: { emergency: 299500, buffer: 49500, nisa: 0, fun: 0 } }));
+  assert.equal(p.after.buffer, 50000);
+  assert.equal(p.after.emergency, 300000);
+  for (const v of Object.values(p.alloc)) assert.equal(v % 1000, 0);
+  assert.equal(p.final.food + p.final.fun + p.final.emergency + p.final.nisa + p.final.buffer, p.remaining + 0); // leftovers 0
+});
+
+test('planChain carries balances month to month and recomputes after edits', () => {
+  const money = { ...M, start: { month: '2027-01', emergency: 100000, buffer: 0, nisa: 0, fun: 0 } };
+  const months = { '2027-01': { payActual: 100000 }, '2027-02': { payActual: 100000 } };
+  const c = planChain(money, months, {}, '2027-03');
+  assert.deepEqual(Object.keys(c), ['2027-01', '2027-02', '2027-03']);
+  assert.equal(c['2027-02'].balancesBefore.emergency, c['2027-01'].after.emergency);
+  const c2 = planChain(money, { ...months, '2027-01': { payActual: 150000 } }, {}, '2027-03');
+  assert.ok(c2['2027-02'].balancesBefore.emergency > c['2027-02'].balancesBefore.emergency);
+});
+
+test('planChain uses estimates until actual numbers are entered; confirmed months keep frozen numbers', () => {
+  const money = { ...M, start: { month: '2027-01', emergency: 0, buffer: 0, nisa: 0, fun: 0 } };
+  const est = { '2027-01': { pay: 52340, allowance: 65783 } };
+  const c = planChain(money, {}, est, '2027-01');
+  assert.equal(c['2027-01'].incomeK, 52000 + 65000);
+  assert.equal(c['2027-01'].payIsEstimate, true);
+  const frozen = planChain(money, { '2027-01': { confirmed: true, payUsed: 40000, allowanceUsed: 60000 } }, est, '2027-01');
+  assert.equal(frozen['2027-01'].incomeK, 100000);
+});
+
+test('which month to plan, and which work month pays for it', () => {
+  assert.equal(planMonthFor('2026-12-15'), '2027-01'); // planning next month near month end
+  assert.equal(planMonthFor('2026-12-05'), '2026-12');
+  assert.equal(workMonthFor('2027-01'), '2026-11');
+  assert.equal(workMonthFor('2027-02'), '2026-12');
+});
+
+test('rounding difference goes to NISA, or to emergency in a tight month', () => {
+  // 116k normal: nearest = 52+14+29+17+3 = 115 → NISA +1 = 18.
+  assert.equal(splitK(116000, M.split.normal).nisa, 18000);
+  const t = splitK(59000, M.split.tight); // 32.45→32, 2.95→3, 20.65→21, 0, 2.95→3 = 59
+  assert.equal(Object.values(t).reduce((a, b) => a + b, 0), 59000);
+  assert.equal(t.nisa, 0);
+  const t2 = splitK(61000, M.split.tight); // 33.55→34, 3.05→3, 21.35→21, 0, 3.05→3 = 61
+  assert.equal(Object.values(t2).reduce((a, b) => a + b, 0), 61000);
+});
+
+import { withMoneyDefaults } from '../js/data.js';
+
+test('withMoneyDefaults fills gaps and drops junk', () => {
+  assert.deepEqual(withMoneyDefaults(null), DEFAULT_MONEY);
+  const m = withMoneyDefaults({ caps: { buffer: 80000 }, fixedCosts: [{ name: 'Rent', amount: 28000 }, { name: 5 }], split: { normal: { food: 50 } }, months: [] });
+  assert.deepEqual(m.caps, { emergency: DEFAULT_MONEY.caps.emergency, buffer: 80000 });
+  assert.deepEqual(m.fixedCosts, [{ name: 'Rent', amount: 28000 }]);
+  assert.equal(m.split.normal.food, 50);
+  assert.equal(m.split.normal.fun, DEFAULT_MONEY.split.normal.fun);
+  assert.deepEqual(m.months, {});
+});
+
+test('spending saved fun money lowers fun savings, never below 0', () => {
+  const p = planMonth(base({ payYen: 100000, funLeft: 2000, funUsed: 4000, balances: { emergency: 0, buffer: 0, nisa: 0, fun: 5000 } }));
+  assert.equal(p.after.fun, 3000);
+  assert.equal(planMonth(base({ funUsed: 99999, balances: { emergency: 0, buffer: 0, nisa: 0, fun: 5000 } })).after.fun, 0);
+});

@@ -1,0 +1,120 @@
+// Monthly money plan: income → fixed costs → pots in whole thousands, with caps and
+// overflow rules. Pure functions. The owner's real numbers are NOT in this public repo:
+// they are imported once from a private settings file and then live in their account.
+
+export const POTS = ['food', 'fun', 'emergency', 'nisa', 'buffer'];
+
+// Neutral placeholders until the owner imports their settings file or edits them in ⚙.
+export const DEFAULT_MONEY = {
+  allowanceIdr: 0,
+  fixedCosts: [],
+  split: {
+    normal: { food: 50, fun: 10, emergency: 20, nisa: 15, buffer: 5 },
+    tight: { food: 60, fun: 5, emergency: 30, nisa: 0, buffer: 5 },
+  },
+  tightBelow: 0,
+  caps: { emergency: 300000, buffer: 50000 },
+  bufferOverflow: { emergency: 50, nisa: 50 },
+  emergencyOverflow: { nisa: 50, fun: 50 },
+  accounts: { food: 'Cash', fun: 'Cash', emergency: 'Savings', nisa: 'Investment account', buffer: 'Savings' },
+  start: null, // {month:'YYYY-MM', emergency, buffer, nisa, fun}
+  months: {},  // {'YYYY-MM': {payActual?, allowanceActual?, foodLeft?, utilLeft?, funLeft?, confirmed?, payUsed?, allowanceUsed?}}
+};
+
+export const floorK = (n) => (Number.isFinite(n) && n > 0 ? Math.floor(n / 1000) * 1000 : 0);
+
+// Split a whole-thousand total by percentages into whole thousands that add up exactly:
+// each pot rounded to the nearest ¥1,000, and the difference goes to NISA (or, when NISA
+// gets 0% as in a tight month, to the emergency fund) — as on the user's own sheet.
+export function splitK(total, pct) {
+  const units = Math.round(total / 1000);
+  const out = Object.fromEntries(POTS.map(k => [k, Math.round((units * (pct[k] || 0)) / 100)]));
+  const diff = units - Object.values(out).reduce((a, b) => a + b, 0);
+  const sink = (pct.nisa || 0) > 0 ? 'nisa' : 'emergency';
+  out[sink] = Math.max(0, out[sink] + diff);
+  for (const k of POTS) out[k] *= 1000;
+  return out;
+}
+
+// Split an overflow: first share rounded down to ¥1,000, the second gets the rest.
+const splitOverflow = (amount, firstPct) => {
+  const first = floorK((amount * firstPct) / 100);
+  return [first, amount - first];
+};
+
+export function planMonth({ payYen, allowanceYen, foodLeft = 0, utilLeft = 0, funLeft = 0, funUsed = 0, balances, settings }) {
+  const s = settings;
+  const incomeK = floorK(payYen) + floorK(allowanceYen);
+  const fixedK = s.fixedCosts.reduce((t, f) => t + floorK(f.amount), 0);
+  const remaining = Math.max(0, incomeK - fixedK);
+  const tight = incomeK < s.tightBelow;
+  const alloc = splitK(remaining, tight ? s.split.tight : s.split.normal);
+  const leftovers = floorK(foodLeft) + floorK(utilLeft);
+
+  // Buffer first (its overflow can feed the emergency fund), then the emergency fund.
+  const bufferIn = alloc.buffer + leftovers;
+  const bufferExcess = Math.max(0, balances.buffer + bufferIn - s.caps.buffer);
+  const toE = Math.min(bufferExcess, bufferIn);
+  const [bufferToEmergency, bufferToNisa] = splitOverflow(toE, s.bufferOverflow.emergency);
+
+  const emergencyIn = alloc.emergency + bufferToEmergency;
+  const emergencyExcess = Math.min(emergencyIn, Math.max(0, balances.emergency + emergencyIn - s.caps.emergency));
+  const [emergencyToNisa, emergencyToFun] = splitOverflow(emergencyExcess, s.emergencyOverflow.nisa);
+
+  const final = {
+    food: alloc.food,
+    fun: alloc.fun + emergencyToFun,
+    emergency: emergencyIn - emergencyExcess,
+    nisa: alloc.nisa + bufferToNisa + emergencyToNisa,
+    buffer: bufferIn - toE,
+  };
+  const after = {
+    emergency: balances.emergency + final.emergency,
+    buffer: balances.buffer + final.buffer,
+    nisa: balances.nisa + final.nisa,
+    fun: Math.max(0, balances.fun + floorK(funLeft) - (Number(funUsed) > 0 ? Number(funUsed) : 0)),
+  };
+  return {
+    incomeK, fixedK, remaining, tight, alloc, leftovers,
+    overflow: { bufferToEmergency, bufferToNisa, emergencyToNisa, emergencyToFun },
+    final, after,
+    warning: incomeK < fixedK ? `Income is ¥${(fixedK - incomeK).toLocaleString('en-US')} short of fixed costs.` : null,
+  };
+}
+
+const nextMonth = (m) => {
+  const [y, mo] = m.split('-').map(Number);
+  return mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, '0')}`;
+};
+export const prevMonth = (m) => {
+  const [y, mo] = m.split('-').map(Number);
+  return mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, '0')}`;
+};
+
+// Plans from the start month up to `until`, each month starting from the previous month's balances.
+// estimates: {'YYYY-MM': {pay, allowance}} used when no actual number was entered.
+export function planChain(money, months, estimates, until) {
+  const out = {};
+  if (!money.start || !/^\d{4}-\d{2}$/.test(money.start.month) || until < money.start.month) return out;
+  let bal = {
+    emergency: Number(money.start.emergency) || 0, buffer: Number(money.start.buffer) || 0,
+    nisa: Number(money.start.nisa) || 0, fun: Number(money.start.fun) || 0,
+  };
+  for (let m = money.start.month; m <= until; m = nextMonth(m)) {
+    const rec = months[m] || {};
+    const est = estimates[m] || {};
+    const pick = (used, actual, estimate) => (rec.confirmed && Number.isFinite(used) ? [used, false]
+      : Number.isFinite(actual) ? [actual, false] : [Number(estimate) || 0, true]);
+    const [payYen, payIsEstimate] = pick(rec.payUsed, rec.payActual, est.pay);
+    const [allowanceYen, allowanceIsEstimate] = pick(rec.allowanceUsed, rec.allowanceActual, est.allowance);
+    const plan = planMonth({ payYen, allowanceYen, foodLeft: rec.foodLeft, utilLeft: rec.utilLeft, funLeft: rec.funLeft, funUsed: rec.funUsed, balances: bal, settings: money });
+    out[m] = { ...plan, month: m, payYen, allowanceYen, payIsEstimate, allowanceIsEstimate, confirmed: !!rec.confirmed, balancesBefore: bal };
+    bal = plan.after;
+  }
+  return out;
+}
+
+// Around the 25th you plan next month; early in the month you look at the current one.
+export const planMonthFor = (today) => (Number(today.slice(8, 10)) >= 15 ? nextMonth(today.slice(0, 7)) : today.slice(0, 7));
+// Plan month M is paid on the 25th of M−1 for work done in M−2.
+export const workMonthFor = (planMonth) => prevMonth(prevMonth(planMonth));

@@ -7,6 +7,7 @@ import { loadState, saveState, emptyState, STORAGE_KEY } from './store.js';
 import { chapterDocs, stateFromChapterDocs, diffDocs, mergeKanji, scheduleUploads } from './cloud.js';
 import { cleanEvent } from './events.js';
 import { DEFAULT_SETTINGS } from './pay.js';
+import { DEFAULT_MONEY } from './money.js';
 
 const SDK = 'https://www.gstatic.com/firebasejs/13.5.0';
 
@@ -26,21 +27,40 @@ export function withDefaults(s) {
   };
 }
 
+// Money plan settings + month records; fill anything missing from defaults.
+export function withMoneyDefaults(m) {
+  const src = m && typeof m === 'object' && !Array.isArray(m) ? m : {};
+  const obj = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
+  return {
+    ...DEFAULT_MONEY, ...src,
+    fixedCosts: Array.isArray(src.fixedCosts) ? src.fixedCosts.filter(f => f && typeof f.name === 'string' && Number.isFinite(f.amount)) : DEFAULT_MONEY.fixedCosts,
+    split: { normal: { ...DEFAULT_MONEY.split.normal, ...obj(obj(src.split).normal) }, tight: { ...DEFAULT_MONEY.split.tight, ...obj(obj(src.split).tight) } },
+    caps: { ...DEFAULT_MONEY.caps, ...obj(src.caps) },
+    bufferOverflow: { ...DEFAULT_MONEY.bufferOverflow, ...obj(src.bufferOverflow) },
+    emergencyOverflow: { ...DEFAULT_MONEY.emergencyOverflow, ...obj(src.emergencyOverflow) },
+    accounts: { ...DEFAULT_MONEY.accounts, ...obj(src.accounts) },
+    start: src.start && typeof src.start === 'object' ? src.start : null,
+    months: obj(src.months),
+  };
+}
+
 function readJSON(key, fallback) {
   try { const v = JSON.parse(localStorage.getItem(key)); return v ?? fallback; } catch { return fallback; }
 }
 
 function createLocal() {
-  const ev = { user: emitter(), kanji: emitter(), events: emitter(), settings: emitter(), error: emitter() };
+  const ev = { user: emitter(), kanji: emitter(), events: emitter(), settings: emitter(), money: emitter(), error: emitter() };
   let kanji = loadState(localStorage);
   let events = readJSON('hub.events', []);
   if (!Array.isArray(events)) events = [];
   let settings = withDefaults(readJSON('hub.settings', null));
+  let money = withMoneyDefaults(readJSON('hub.money', null));
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { ev.error.emit('Could not save on this device.'); } };
   window.addEventListener('storage', (e) => {
     if (e.key === STORAGE_KEY) { kanji = loadState(localStorage); ev.kanji.emit(kanji); }
     if (e.key === 'hub.events') { events = readJSON('hub.events', []); ev.events.emit(events); }
     if (e.key === 'hub.settings') { settings = withDefaults(readJSON('hub.settings', null)); ev.settings.emit(settings); }
+    if (e.key === 'hub.money') { money = withMoneyDefaults(readJSON('hub.money', null)); ev.money.emit(money); }
   });
   return {
     mode: 'local',
@@ -64,14 +84,19 @@ function createLocal() {
       set: (s) => { settings = withDefaults(s); save('hub.settings', settings); ev.settings.emit(settings); },
       onChange: ev.settings.on,
     },
+    money: {
+      get: () => money,
+      set: (m) => { money = withMoneyDefaults(m); save('hub.money', money); ev.money.emit(money); },
+      onChange: ev.money.on,
+    },
   };
 }
 
 function createCloud(config) {
-  const ev = { user: emitter(), kanji: emitter(), events: emitter(), settings: emitter(), error: emitter() };
+  const ev = { user: emitter(), kanji: emitter(), events: emitter(), settings: emitter(), money: emitter(), error: emitter() };
   let fb = null, uid = null, unsubs = [];
-  let kanji = emptyState(), kanjiDocs = {}, events = [], settings = withDefaults(null);
-  let ready = { kanji: false, events: false, settings: false };
+  let kanji = emptyState(), kanjiDocs = {}, events = [], settings = withDefaults(null), money = withMoneyDefaults(null);
+  let ready = { kanji: false, events: false, settings: false, money: false };
 
   const load = (async () => {
     const [appMod, authMod, fsMod] = await Promise.all([
@@ -94,14 +119,14 @@ function createCloud(config) {
       unsubs.forEach(u => u()); unsubs = [];
       uid = user ? user.uid : null;
       if (user) ev.user.emit({ uid: user.uid, pending: true });
-      ready = { kanji: false, events: false, settings: false };
+      ready = { kanji: false, events: false, settings: false, money: false };
       if (!user) { ev.user.emit(null); return; }
       subscribe(user);
     });
   })().catch((e) => ev.error.emit('Could not load sign-in. Check your connection and reload. (' + (e.message || e) + ')'));
 
   const col = (name) => fb.collection(fb.db, 'users', uid, name);
-  const allReady = () => ready.kanji && ready.events && ready.settings;
+  const allReady = () => ready.kanji && ready.events && ready.settings && ready.money;
   const fail = (e) => ev.error.emit(e?.code === 'permission-denied' ? 'not-allowed'
     : !allReady() ? 'load-failed' : (e?.message || String(e)));
   const maybeReady = (user) => {
@@ -153,6 +178,21 @@ function createCloud(config) {
       ev.settings.emit(settings);
       if (!ready.settings) { ready.settings = true; maybeReady(user); }
     }, fail));
+    let moneyMigrated = false;
+    unsubs.push(fb.onSnapshot(fb.doc(fb.db, 'users', uid, 'money', 'main'), (snap) => {
+      money = withMoneyDefaults(snap.exists() ? snap.data() : null);
+      // Money plan used on this device before sign-in: upload it if the account has none.
+      if (!moneyMigrated && !snap.metadata.fromCache) {
+        moneyMigrated = true;
+        const local = readJSON('hub.money', null);
+        if (local && !snap.exists()) {
+          fb.setDoc(snap.ref, JSON.parse(JSON.stringify(withMoneyDefaults(local))))
+            .then(() => localStorage.removeItem('hub.money')).catch(fail);
+        } else if (local) localStorage.removeItem('hub.money');
+      }
+      ev.money.emit(money);
+      if (!ready.money) { ready.money = true; maybeReady(user); }
+    }, fail));
   }
 
   function writeKanji(next) {
@@ -196,6 +236,11 @@ function createCloud(config) {
       get: () => settings,
       set: (s) => { fb.setDoc(fb.doc(fb.db, 'users', uid, 'settings', 'main'), JSON.parse(JSON.stringify(withDefaults(s)))).catch(fail); },
       onChange: ev.settings.on,
+    },
+    money: {
+      get: () => money,
+      set: (m) => { fb.setDoc(fb.doc(fb.db, 'users', uid, 'money', 'main'), JSON.parse(JSON.stringify(withMoneyDefaults(m)))).catch(fail); },
+      onChange: ev.money.on,
     },
   };
 }
