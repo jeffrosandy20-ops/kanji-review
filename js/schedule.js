@@ -325,7 +325,7 @@ function renderSettings() {
       <button type="button" id="addrate" class="block">Add rate</button>
       <h2>Per shift</h2>
       <div class="two">
-        <div><label for="bafter">Break when on site ≥ (min)</label><input id="bafter" name="bafter" type="number" inputmode="numeric" value="${j.breakAfterMin}"></div>
+        <div><label for="bafter">Shift length that gets a break (min, 420 = 7 h)</label><input id="bafter" name="bafter" type="number" inputmode="numeric" value="${j.breakAfterMin}"></div>
         <div><label for="bmin">Unpaid break (min)</label><input id="bmin" name="bmin" type="number" inputmode="numeric" value="${j.breakMin}"></div>
         <div><label for="tr">Transport ¥</label><input id="tr" name="tr" type="number" inputmode="numeric" value="${j.transport}"></div>
         <div><label for="meal">Meal ¥</label><input id="meal" name="meal" type="number" inputmode="numeric" value="${j.meal}"></div>
