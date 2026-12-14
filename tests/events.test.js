@@ -1,0 +1,54 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { PERIODS, validateEvent, expandEvents, shiftsFrom, newId } from '../js/events.js';
+
+test('periods match the timetable', () => {
+  assert.deepEqual(PERIODS, [
+    { n: 1, start: '09:00', end: '10:30' }, { n: 2, start: '10:40', end: '12:10' },
+    { n: 3, start: '13:00', end: '14:30' }, { n: 4, start: '14:40', end: '16:10' },
+    { n: 5, start: '16:20', end: '17:50' },
+  ]);
+});
+
+const cls = { id: 'c1', type: 'class', title: 'Control', date: '2026-12-07', start: '10:40', end: '12:10', repeatUntil: '2027-01-18', skipDates: ['2026-12-28'] };
+
+test('weekly repeat until date, skipping dates', () => {
+  const occ = expandEvents([cls], '2026-12-01', '2027-01-31');
+  assert.deepEqual(occ.map(o => o.date), ['2026-12-07', '2026-12-14', '2026-12-21', '2027-01-04', '2027-01-11', '2027-01-18']);
+  assert.equal(occ[1].occurrenceOf, 'c1');
+  assert.equal(occ[1].id, 'c1');
+});
+
+test('range clipping and sorting by date then start', () => {
+  const work = { id: 'w1', type: 'work', title: '', date: '2026-12-14', start: '09:00', end: '12:00' };
+  const occ = expandEvents([cls, work], '2026-12-14', '2026-12-20');
+  assert.deepEqual(occ.map(o => o.id), ['w1', 'c1']);
+  assert.deepEqual(expandEvents([cls], '2027-02-01', '2027-02-28'), []);
+});
+
+test('validation messages', () => {
+  assert.equal(validateEvent(cls), null);
+  assert.equal(validateEvent({ ...cls, title: ' ' }), 'Add a title.');
+  assert.equal(validateEvent({ type: 'work', title: '', date: '2026-12-14', start: '17:00', end: '22:00' }), null);
+  assert.equal(validateEvent({ ...cls, end: '10:40' }), 'End time must be after the start time.');
+  assert.equal(validateEvent({ ...cls, date: '2026-13-01' }), 'Pick a valid date.');
+  assert.equal(validateEvent({ ...cls, start: '25:00' }), 'Pick valid times.');
+  assert.equal(validateEvent({ ...cls, repeatUntil: '2026-12-01' }), 'Repeat end must be on or after the first date.');
+  assert.equal(validateEvent({ ...cls, type: 'party' }), 'Pick a type.');
+});
+
+test('shiftsFrom keeps work only, meal default on', () => {
+  const occ = [
+    { type: 'work', date: '2026-12-14', start: '17:00', end: '22:00' },
+    { type: 'work', date: '2026-12-15', start: '17:00', end: '22:00', ate: false },
+    { type: 'class', date: '2026-12-15', start: '09:00', end: '10:30' },
+  ];
+  assert.deepEqual(shiftsFrom(occ), [
+    { date: '2026-12-14', start: '17:00', end: '22:00', ate: true },
+    { date: '2026-12-15', start: '17:00', end: '22:00', ate: false },
+  ]);
+});
+
+test('newId is unique-ish', () => {
+  assert.notEqual(newId(), newId());
+});
