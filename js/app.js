@@ -1,7 +1,8 @@
-// UI: hash-routed screens (#home, #add, #chapter/<id>, #study[/<id>|/<id>/all]).
+// Kanji tool UI. Screens: #kanji, #kanji/add, #kanji/chapter/<id>, #kanji/study[/<id>[/all]].
+// main.js owns routing and calls mountKanji(data) once, then routeKanji(parts).
 import { parseKanji, fetchKanji } from './lookup.js';
 import {
-  loadState, saveState, addChapter, addKanjiToChapter, removeChapter, removeWord, addWord,
+  addChapter, addKanjiToChapter, removeChapter, removeWord, addWord,
   recordAnswer, dueCards, allItems, exportJSON, importJSON,
 } from './store.js';
 import { makeQuestion, pickKind, cleanReading } from './quiz.js';
@@ -9,7 +10,8 @@ import { isDue } from './srs.js';
 
 const app = document.getElementById('app');
 const SESSION_SIZE = 20;
-let state = loadState(localStorage);
+let data = null;
+let state = null;
 const failedLookups = {}; // chapterId -> [kanji] (in memory; shown with Retry)
 const LAST_EXPORT_KEY = 'kanjiReview.lastExport';
 
@@ -22,7 +24,7 @@ const isStandalone = navigator.standalone === true || matchMedia('(display-mode:
 
 function commit(next) {
   state = next;
-  try { saveState(localStorage, state); } catch { toast('Could not save — storage full or blocked.'); }
+  data.kanji.set(next);
 }
 
 // ---------- helpers ----------
@@ -92,18 +94,18 @@ function renderHome() {
     <section class="card hero">
       <div class="count">${due}</div>
       <div class="muted">${due ? 'cards due now' : state.chapters.length ? `nothing due · next review ${esc(fmtIn(next ?? 0))}` : 'add your first chapter to start'}</div>
-      <p><a class="btn primary block" href="#study" ${due ? '' : 'aria-disabled="true" style="pointer-events:none;opacity:.5"'}>Start review</a></p>
+      <p><a class="btn primary block" href="#kanji/study" ${due ? '' : 'aria-disabled="true" style="pointer-events:none;opacity:.5"'}>Start review</a></p>
     </section>
-    <a class="btn block" href="#add">+ Add chapter</a>
+    <a class="btn block" href="#kanji/add">+ Add chapter</a>
     ${chapters.length ? '<h2>Chapters</h2>' : ''}
     ${chapters.map(c => {
       const n = dueCards(state, now, c.id).length;
-      return `<a class="card chapter" href="#chapter/${esc(c.id)}">
+      return `<a class="card chapter" href="#kanji/chapter/${esc(c.id)}">
         <div class="grow"><div class="name">${esc(c.name)}</div>
         <div class="muted jp">${esc(c.kanji.map(k => k.kanji).join(' ')) || '—'}</div></div>
         <span class="badge ${n ? '' : 'ok'}">${n || '✓'}</span></a>`;
     }).join('')}
-    ${isIOS && !isStandalone && state.chapters.length ? `<div class="card"><b>iPhone tip:</b> tap <b>Share → Add to Home Screen</b> and open the app from there.
+    ${data.mode === 'local' && isIOS && !isStandalone && state.chapters.length ? `<div class="card"><b>iPhone tip:</b> tap <b>Share → Add to Home Screen</b> and open the app from there.
       Otherwise Safari may delete your progress if you don't visit for 7 days.</div>` : ''}
     <h2>Backup</h2>
     <p class="muted">Your progress is saved on this device only. Export a backup to move it to another device.
@@ -178,14 +180,14 @@ function renderAdd() {
     commit(addChapter(state, name, ok, Date.now()));
     const id = state.chapters[state.chapters.length - 1].id;
     if (failed.length) failedLookups[id] = failed;
-    location.hash = `#chapter/${id}`;
+    location.hash = `#kanji/chapter/${id}`;
   };
   input.focus();
 }
 
 function renderChapter(id) {
   const ch = chapterById(id);
-  if (!ch) { location.hash = '#home'; return; }
+  if (!ch) { location.hash = '#kanji'; return; }
   const now = Date.now();
   const due = dueCards(state, now, id).length;
   const total = allItems(state).filter(x => x.item.chapterId === id).length;
@@ -193,8 +195,8 @@ function renderChapter(id) {
   app.innerHTML = `
     <h1>${esc(ch.name)}</h1>
     <div class="row">
-      <a class="btn primary grow" href="#study/${esc(id)}" ${due ? '' : 'aria-disabled="true" style="pointer-events:none;opacity:.5"'}>Review (${due} due)</a>
-      <a class="btn grow" href="#study/${esc(id)}/all">Cram all ${total}</a>
+      <a class="btn primary grow" href="#kanji/study/${esc(id)}" ${due ? '' : 'aria-disabled="true" style="pointer-events:none;opacity:.5"'}>Review (${due} due)</a>
+      <a class="btn grow" href="#kanji/study/${esc(id)}/all">Cram all ${total}</a>
     </div>
     <p class="muted">${due ? '' : `Next review ${esc(fmtIn(nextDueIn(id) ?? 0))}. `}“Cram” drills every card now; it only changes the schedule for cards you miss.</p>
     ${failed.length ? `<div class="card"><span class="err">Could not look up:</span> <span class="jp">${esc(failed.join(' '))}</span>
@@ -243,7 +245,7 @@ function renderChapter(id) {
     renderChapter(id);
   };
   app.querySelector('#delete').onclick = () => {
-    if (confirm(`Delete “${ch.name}” and its progress?`)) { commit(removeChapter(state, id)); location.hash = '#home'; }
+    if (confirm(`Delete “${ch.name}” and its progress?`)) { commit(removeChapter(state, id)); location.hash = '#kanji'; }
   };
 }
 
@@ -264,7 +266,7 @@ function renderStudy(chapterId, cram) {
   } else {
     queue = dueCards(state, now, chapterId).slice(0, SESSION_SIZE);
   }
-  if (!queue.length) { location.hash = chapterId ? `#chapter/${chapterId}` : '#home'; return; }
+  if (!queue.length) { location.hash = chapterId ? `#kanji/chapter/${chapterId}` : '#kanji'; return; }
   const pool = allItems(state).map(x => x.item);
   const total = queue.length;
   let done = 0, right = 0;
@@ -298,7 +300,7 @@ function renderStudy(chapterId, cram) {
     const q = makeQuestion(entry.item, pool, pickKind(state.cards[entry.cardId] || { step: 0 }), Math.random);
     const textPrompt = q.kind === 'meaning';
     app.innerHTML = `
-      <div class="row"><a href="${chapterId ? `#chapter/${esc(chapterId)}` : '#home'}" class="btn">✕</a>
+      <div class="row"><a href="${chapterId ? `#kanji/chapter/${esc(chapterId)}` : '#kanji'}" class="btn">✕</a>
         <div class="grow muted" style="text-align:right">${done} / ${total}</div></div>
       <div class="progress"><div style="width:${(done / total) * 100}%"></div></div>
       <div class="q-label">${LABELS[q.kind]}</div>
@@ -341,23 +343,32 @@ function renderStudy(chapterId, cram) {
         <div class="count">${right} / ${total}</div>
         <div class="muted">right on the first try</div>
         <p>${nd === null ? '' : `Next review ${esc(fmtIn(nd))}.`}</p>
-        <a class="btn primary block" href="${chapterId ? `#chapter/${esc(chapterId)}` : '#home'}">Done</a>
+        <a class="btn primary block" href="${chapterId ? `#kanji/chapter/${esc(chapterId)}` : '#kanji'}">Done</a>
       </section>`;
   }
 
   next();
 }
 
-// ---------- router ----------
-function route() {
-  const [screen, id, mode] = (location.hash.slice(1) || 'home').split('/');
-  window.scrollTo(0, 0);
+// ---------- entry points (called by main.js) ----------
+let currentScreen = null;
+export function mountKanji(d) {
+  data = d;
+  state = data.kanji.get();
+  // Changes from another device or tab: redraw list screens, never interrupt a study session.
+  data.kanji.onChange((s) => {
+    if (JSON.stringify(s) === JSON.stringify(state)) return; // our own write echoing back
+    state = s;
+    if (currentScreen === 'home' || currentScreen === 'chapter') routeKanji(location.hash.slice(1).split('/').slice(1));
+  });
+}
+
+const dec = (x) => { try { return decodeURIComponent(x || ''); } catch { return ''; } };
+
+export function routeKanji([screen, id, mode] = []) {
+  currentScreen = ['add', 'chapter', 'study'].includes(screen) ? screen : 'home';
   if (screen === 'add') renderAdd();
-  else if (screen === 'chapter') renderChapter(decodeURIComponent(id || ''));
-  else if (screen === 'study') renderStudy(id ? decodeURIComponent(id) : undefined, mode === 'all');
+  else if (screen === 'chapter') renderChapter(dec(id));
+  else if (screen === 'study') renderStudy(id ? dec(id) : undefined, mode === 'all');
   else renderHome();
 }
-window.addEventListener('hashchange', route);
-// Re-sync if another tab changed the data.
-window.addEventListener('storage', () => { state = loadState(localStorage); });
-route();

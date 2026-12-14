@@ -70,3 +70,8 @@ label { display: block; margin: 12px 0 6px; font-weight: 600; font-size: 14px; }
 .choice:disabled { opacity: 1; }
 .choice:disabled:not(.right):not(.wrong) { opacity: .45; }
 .grow { flex: 1; min-width: 0; }
+.center { text-align: center; }
+.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 16px 0; }
+.tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 140px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); color: var(--ink); text-decoration: none; font-weight: 600; font-size: 18px; }
+.tile-icon { font-size: 40px; line-height: 1; }
+code { font-size: 12px; word-break: break-all; }

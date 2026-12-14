@@ -62,3 +62,16 @@ test('mergeKanji with empty local is the cloud state', () => {
   const cloud = two();
   assert.deepEqual(mergeKanji(emptyState(), cloud), cloud);
 });
+
+import { withDefaults } from '../js/data.js';
+import { DEFAULT_SETTINGS } from '../js/pay.js';
+
+test('withDefaults fills missing settings and keeps saved ones', () => {
+  assert.deepEqual(withDefaults(null), DEFAULT_SETTINGS);
+  const s = withDefaults({ job: { transport: 500, rates: [] }, limits: { main: 1170000 } });
+  assert.equal(s.job.transport, 500);
+  assert.equal(s.job.meal, 300);
+  assert.deepEqual(s.job.rates, DEFAULT_SETTINGS.job.rates);
+  assert.deepEqual(s.limits, { main: 1170000, secondary: 1100000 });
+  assert.equal(s.weeklyCapHours, 28);
+});

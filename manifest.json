@@ -1,7 +1,7 @@
 {
-  "name": "Kanji Review",
-  "short_name": "漢字",
-  "start_url": "./#home",
+  "name": "My Tools",
+  "short_name": "My Tools",
+  "start_url": "./#hub",
   "display": "standalone",
   "background_color": "#faf7f2",
   "theme_color": "#b33a3a",
