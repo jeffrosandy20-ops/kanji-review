@@ -1,0 +1,409 @@
+// Schedule tool UI. Screens:
+//  #schedule[/week/<date>]   week list (default)      #schedule/month/<YYYY-MM>  month grid + pay
+//  #schedule/new/<date>      add event                #schedule/edit/<id>/<date> edit event (date = tapped occurrence)
+//  #schedule/money[/<year>]  yearly income tracker    #schedule/settings         pay settings + import/export
+import { PERIODS, validateEvent, expandEvents, shiftsFrom, newId } from './events.js';
+import { shiftPay, weekHours, monthSummary, yearTracker, rateFor, addDays, mondayOf, parseDate, toMin } from './pay.js';
+
+const app = document.getElementById('app');
+let data = null, screen = null, params = [];
+let redrawSettingsOnce = false; // after adding/removing a rate, show the saved list
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const yen = (n) => (n < 0 ? '−' : '') + '¥' + Math.abs(Math.round(n)).toLocaleString('en-US');
+const hm = (min) => `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} m` : ''}`;
+const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+export const todayTokyo = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tokyo' }).format(new Date());
+const dayLabel = (d) => `${DOW[(parseDate(d).getUTCDay() + 6) % 7]} ${Number(d.slice(8))} ${MON[Number(d.slice(5, 7)) - 1]}`;
+const monthLabel = (m) => `${MON[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}`;
+const addMonths = (m, n) => {
+  const [y, mo] = m.split('-').map(Number);
+  const t = y * 12 + (mo - 1) + n;
+  return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}`;
+};
+const lastDay = (m) => addDays(`${addMonths(m, 1)}-01`, -1);
+// Tracker year that today's work will be paid in (Dec work → next year).
+const currentTaxYear = () => { const t = todayTokyo(); return Number(t.slice(0, 4)) + (t.slice(5, 7) === '12' ? 1 : 0); };
+
+const settings = () => data.settings.get();
+const job = () => settings().job;
+const occurrences = (from, to) => expandEvents(data.events.list(), from, to);
+const shiftsBetween = (from, to) => shiftsFrom(occurrences(from, to));
+
+function nav(active) {
+  const t = todayTokyo();
+  const tab = (key, href, label) => `<a class="tab ${active === key ? 'on' : ''}" href="${href}">${label}</a>`;
+  return `<nav class="tabs">
+    ${tab('week', '#schedule', 'Week')}${tab('month', `#schedule/month/${t.slice(0, 7)}`, 'Month')}
+    ${tab('money', '#schedule/money', 'Money')}${tab('settings', '#schedule/settings', '⚙')}
+  </nav>`;
+}
+
+function capBar(hours) {
+  const cap = settings().weeklyCapHours;
+  const pct = Math.min(100, (hours / cap) * 100);
+  const cls = hours > cap ? 'bad' : hours > cap - 4 ? 'warn' : 'good';
+  return `<div class="cap"><div class="row"><span class="grow">Work this week</span><b class="${cls}">${Math.round(hours * 10) / 10} / ${cap} h</b></div>
+    <div class="meter"><div class="${cls}" style="width:${pct}%"></div></div></div>`;
+}
+
+function eventBlock(o) {
+  const pay = o.type === 'work' ? shiftPay({ ...o, ate: o.ate !== false }, job()) : null;
+  const title = o.type === 'work' ? (o.title || job().name) : o.title;
+  return `<a class="ev ${esc(o.type)}" href="#schedule/edit/${esc(o.id)}/${esc(o.date)}">
+    <span class="ev-time">${esc(o.start)}–${esc(o.end)}</span>
+    <span class="grow ev-title">${esc(title)}${o.repeatUntil ? ' <span class="muted">↻</span>' : ''}</span>
+    ${pay ? `<span class="ev-pay">${yen(pay.net)}</span>` : ''}</a>`;
+}
+
+// ---------- week ----------
+function renderWeek(date) {
+  const today = todayTokyo();
+  const mon = mondayOf(date && DATE_RE.test(date) ? date : today), sun = addDays(mon, 6);
+  const occ = occurrences(mon, sun);
+  const shifts = shiftsFrom(occ);
+  const weekPay = shifts.reduce((t, s) => t + shiftPay(s, job()).net, 0);
+  const days = Array.from({ length: 7 }, (_, i) => addDays(mon, i));
+  app.innerHTML = `${nav('week')}
+    <div class="row navrow">
+      <a class="btn" href="#schedule/week/${addDays(mon, -7)}" aria-label="Previous week">‹</a>
+      <div class="grow center"><b>${Number(mon.slice(8))} ${MON[Number(mon.slice(5, 7)) - 1]} – ${Number(sun.slice(8))} ${MON[Number(sun.slice(5, 7)) - 1]}</b>
+        ${mon <= today && today <= sun ? '' : `<br><a href="#schedule/week/${today}" class="small">Back to today</a>`}</div>
+      <a class="btn" href="#schedule/week/${addDays(mon, 7)}" aria-label="Next week">›</a>
+    </div>
+    ${capBar(weekHours(shifts, job(), mon))}
+    ${shifts.length ? `<p class="muted small">Shifts this week: ${shifts.length} · take-home ${yen(weekPay)}</p>` : ''}
+    ${days.map(d => {
+      const list = occ.filter(o => o.date === d);
+      return `<section class="day ${d === today ? 'today' : ''}">
+        <div class="row day-head"><span class="grow">${dayLabel(d)}</span>
+          <a class="btn add" href="#schedule/new/${d}" aria-label="Add on ${dayLabel(d)}">+</a></div>
+        ${list.map(eventBlock).join('') || '<div class="muted small empty">—</div>'}
+      </section>`;
+    }).join('')}`;
+}
+
+// ---------- month ----------
+function renderMonth(month) {
+  const today = todayTokyo();
+  const m = /^\d{4}-\d{2}$/.test(month || '') ? month : today.slice(0, 7);
+  const first = `${m}-01`, last = lastDay(m);
+  const occ = occurrences(first, last);
+  const sum = monthSummary(shiftsFrom(occ), job(), m);
+  const start = mondayOf(first);
+  const cells = [];
+  for (let d = start; d <= last || cells.length % 7; d = addDays(d, 1)) cells.push(d);
+  app.innerHTML = `${nav('month')}
+    <div class="row navrow">
+      <a class="btn" href="#schedule/month/${addMonths(m, -1)}" aria-label="Previous month">‹</a>
+      <div class="grow center"><b>${monthLabel(m)}</b></div>
+      <a class="btn" href="#schedule/month/${addMonths(m, 1)}" aria-label="Next month">›</a>
+    </div>
+    <div class="grid7">${DOW.map(x => `<div class="dow">${x}</div>`).join('')}
+      ${cells.map(d => {
+        const list = occ.filter(o => o.date === d);
+        const types = [...new Set(list.map(o => o.type))];
+        return `<a class="cell ${d.startsWith(m) ? '' : 'out'} ${d === today ? 'today' : ''}" href="#schedule/week/${d}">
+          <span>${Number(d.slice(8))}</span><span class="dots">${types.map(t => `<i class="dot ${t}"></i>`).join('')}</span></a>`;
+      }).join('')}
+    </div>
+    <section class="card">
+      <h2 style="margin-top:0">Pay for ${monthLabel(m)}</h2>
+      <table class="sum">
+        <tr><td>Shifts</td><td>${sum.shifts}</td></tr>
+        <tr><td>Paid time</td><td>${hm(sum.paidMin)}</td></tr>
+        <tr><td>Wages</td><td>${yen(sum.wage)}</td></tr>
+        <tr><td>Transport</td><td>+${yen(sum.transport)}</td></tr>
+        <tr><td>Meals (まかない)</td><td>−${yen(sum.meal)}</td></tr>
+        <tr class="total"><td>Take-home</td><td>${yen(sum.net)}</td></tr>
+      </table>
+      <p class="muted small">Paid on ${dayLabel(sum.payday)} ${sum.payday.slice(0, 4)}. Before tax or other deductions.</p>
+    </section>
+    <p class="muted small"><i class="dot class"></i> class <i class="dot work"></i> work <i class="dot other"></i> other</p>`;
+}
+
+// ---------- form ----------
+function renderForm(id, date) {
+  const existing = id ? data.events.list().find(e => e.id === id) : null;
+  if (id && !existing) { location.hash = '#schedule'; return; }
+  const ev = existing ? { ...existing } : {
+    id: newId(), type: 'class', title: '', date: DATE_RE.test(date || '') ? date : todayTokyo(),
+    start: PERIODS[0].start, end: PERIODS[0].end, ate: true,
+  };
+  const occDate = DATE_RE.test(date || '') ? date : ev.date;
+  app.innerHTML = `
+    <h1>${existing ? 'Edit' : 'Add'}</h1>
+    <form id="evf" novalidate>
+      <div class="seg" role="radiogroup">
+        ${['class', 'work', 'other'].map(t => `<label><input type="radio" name="type" value="${t}" ${ev.type === t ? 'checked' : ''}><span>${t[0].toUpperCase() + t.slice(1)}</span></label>`).join('')}
+      </div>
+      <label for="title">Title</label>
+      <input id="title" name="title" value="${esc(ev.title)}" autocomplete="off">
+      <div class="periods only-class"><span class="muted small">Period:</span>
+        ${PERIODS.map(p => `<button type="button" class="pbtn" data-p="${p.n}">${p.n}</button>`).join('')}
+      </div>
+      <div class="two">
+        <div><label for="date">Date</label><input id="date" name="date" type="date" value="${esc(ev.date)}"></div>
+        <div></div>
+        <div><label for="start">Start</label><input id="start" name="start" type="time" value="${esc(ev.start)}"></div>
+        <div><label for="end">End</label><input id="end" name="end" type="time" value="${esc(ev.end)}"></div>
+      </div>
+      <label class="check"><input type="checkbox" name="repeat" ${ev.repeatUntil ? 'checked' : ''}> Repeats every week</label>
+      <div class="repeat-until ${ev.repeatUntil ? '' : 'hidden'}"><label for="until">Until</label>
+        <input id="until" name="until" type="date" value="${esc(ev.repeatUntil || '')}"></div>
+      <label class="check only-work"><input type="checkbox" name="ate" ${ev.ate !== false ? 'checked' : ''}> Ate staff meal (まかない −${yen(job().meal)})</label>
+      <div id="preview" class="card only-work"></div>
+      <label for="note">Note</label>
+      <input id="note" name="note" value="${esc(ev.note || '')}" autocomplete="off">
+      <p id="err" class="err" role="alert"></p>
+      <button class="primary block">Save</button>
+    </form>
+    ${existing ? `<div class="two">
+      ${existing.repeatUntil ? `<button id="skip" class="danger">Skip ${esc(dayLabel(occDate))} only</button>` : ''}
+      <button id="del" class="danger">${existing.repeatUntil ? 'Delete all repeats' : 'Delete'}</button></div>` : ''}
+    <p><a class="btn block" href="#schedule/week/${esc(occDate)}">Cancel</a></p>`;
+
+  const f = app.querySelector('#evf');
+  const read = () => {
+    const type = f.type.value;
+    const out = {
+      ...ev, type, title: f.title.value.trim(), date: f.date.value, start: f.start.value, end: f.end.value,
+      note: f.note.value.trim(),
+    };
+    if (f.repeat.checked) out.repeatUntil = f.until.value; else { delete out.repeatUntil; delete out.skipDates; }
+    if (type === 'work') out.ate = f.ate.checked; else delete out.ate;
+    if (!out.note) delete out.note;
+    return out;
+  };
+  const refresh = () => {
+    const cur = read();
+    app.querySelectorAll('.only-class').forEach(x => x.classList.toggle('hidden', cur.type !== 'class'));
+    app.querySelectorAll('.only-work').forEach(x => x.classList.toggle('hidden', cur.type !== 'work'));
+    f.title.placeholder = cur.type === 'work' ? job().name : cur.type === 'class' ? 'e.g. Modern Control Engineering' : 'e.g. Dentist';
+    app.querySelector('.repeat-until').classList.toggle('hidden', !f.repeat.checked);
+    const pv = app.querySelector('#preview');
+    if (cur.type === 'work' && !validateEvent({ ...cur, repeatUntil: undefined })) {
+      const p = shiftPay({ ...cur, ate: cur.ate !== false }, job());
+      // Weekly hours with this shift (replacing its old version if editing).
+      const mon = mondayOf(cur.date), sun = addDays(mon, 6);
+      const others = shiftsFrom(expandEvents(data.events.list().filter(e => e.id !== ev.id), mon, sun));
+      const wk = weekHours([...others, { ...cur, ate: true }], job(), cur.date);
+      const cap = settings().weeklyCapHours;
+      pv.innerHTML = `<div><b>${hm(p.paidMin)}</b> paid${p.breakMin ? ` <span class="muted">(${p.breakMin} min break unpaid)</span>` : ''}</div>
+        <div class="muted small">${p.prepMin ? `仕込み ${hm(p.prepMin)} × ${yen(rateFor(job(), cur.date).prep)}` : ''}${p.prepMin && p.businessMin ? ' + ' : ''}${p.businessMin ? `営業 ${hm(p.businessMin)} × ${yen(rateFor(job(), cur.date).business)}` : ''}</div>
+        <div>${yen(p.wage)} + ${yen(p.transport)} transport${p.meal ? ` − ${yen(p.meal)} meal` : ''} = <b>${yen(p.net)}</b></div>
+        <div class="${wk > cap ? 'err' : 'muted'} small">That week: ${Math.round(wk * 10) / 10} / ${cap} h${wk > cap ? ' — over the limit!' : ''}</div>`;
+    } else pv.innerHTML = '';
+  };
+  f.addEventListener('input', refresh);
+  f.addEventListener('change', refresh);
+  let pFirst = null;
+  app.querySelectorAll('.pbtn').forEach(b => b.onclick = () => {
+    const p = PERIODS[Number(b.dataset.p) - 1];
+    // Tap one period, or tap a second later period to cover both (e.g. 3+4).
+    if (pFirst && p.n > pFirst.n) { f.end.value = p.end; pFirst = null; }
+    else { f.start.value = p.start; f.end.value = p.end; pFirst = p; }
+    app.querySelectorAll('.pbtn').forEach(x => x.classList.toggle('on', toMin(PERIODS[x.dataset.p - 1].start) >= toMin(f.start.value) && toMin(PERIODS[x.dataset.p - 1].end) <= toMin(f.end.value)));
+    refresh();
+  });
+  f.onsubmit = (e) => {
+    e.preventDefault();
+    const out = read();
+    if (f.repeat.checked && !out.repeatUntil) { app.querySelector('#err').textContent = 'Pick the date it repeats until.'; return; }
+    const err = validateEvent(out);
+    if (err) { app.querySelector('#err').textContent = err; return; }
+    if (out.type === 'work') {
+      const mon = mondayOf(out.date), sun = addDays(mon, 6);
+      const others = shiftsFrom(expandEvents(data.events.list().filter(x => x.id !== ev.id), mon, sun));
+      const wk = weekHours([...others, { ...out, ate: true }], job(), out.date);
+      if (wk > settings().weeklyCapHours && !confirm(`That week would be ${Math.round(wk * 10) / 10} h — over your ${settings().weeklyCapHours} h limit. Save anyway?`)) return;
+    }
+    data.events.put(out);
+    location.hash = `#schedule/week/${out.date}`;
+  };
+  app.querySelector('#del')?.addEventListener('click', () => {
+    if (confirm(existing.repeatUntil ? 'Delete every week of this?' : 'Delete this?')) { data.events.remove(existing.id); location.hash = `#schedule/week/${occDate}`; }
+  });
+  app.querySelector('#skip')?.addEventListener('click', () => {
+    data.events.put({ ...existing, skipDates: [...new Set([...(existing.skipDates || []), occDate])] });
+    location.hash = `#schedule/week/${occDate}`;
+  });
+  refresh();
+}
+
+// ---------- money ----------
+function renderMoney(yearParam) {
+  const year = /^\d{4}$/.test(yearParam || '') ? Number(yearParam) : currentTaxYear();
+  const s = settings();
+  const shifts = shiftsBetween(`${year - 1}-12-01`, `${year}-11-30`);
+  const t = yearTracker(shifts, s, year, todayTokyo());
+  const max = Math.max(s.limits.main, s.limits.secondary, t.forecast) * 1.05;
+  const pct = (v) => Math.min(100, (v / max) * 100);
+  const cls = t.status === 'over' ? 'bad' : t.status === 'near' ? 'warn' : 'good';
+  app.innerHTML = `${nav('money')}
+    <div class="row navrow">
+      <a class="btn" href="#schedule/money/${year - 1}" aria-label="Previous year">‹</a>
+      <div class="grow center"><b>${year} income</b><br><span class="muted small">work Dec ${year - 1} – Nov ${year}, paid in ${year}</span></div>
+      <a class="btn" href="#schedule/money/${year + 1}" aria-label="Next year">›</a>
+    </div>
+    <section class="card">
+      <div class="big-num ${cls}">${yen(t.earned)}</div>
+      <div class="muted small">earned so far (wages only)</div>
+      <div class="track">
+        <div class="track-earned" style="width:${pct(t.earned)}%"></div>
+        <div class="track-forecast ${cls}" style="width:${pct(t.forecast)}%"></div>
+        <div class="mark" style="left:${pct(s.limits.main)}%" title="Health insurance line"></div>
+        <div class="mark second" style="left:${pct(s.limits.secondary)}%" title="Resident tax line"></div>
+      </div>
+      <table class="sum">
+        <tr><td>Already in the calendar</td><td>+${yen(t.scheduled)}</td></tr>
+        <tr><td>Forecast for the year</td><td class="${cls}"><b>${yen(t.forecast)}</b></td></tr>
+        <tr><td>Health insurance line</td><td>${yen(s.limits.main)}</td></tr>
+        <tr class="total"><td>${t.left >= 0 ? 'Room left' : 'Over by'}</td><td class="${cls}">${yen(Math.abs(t.left))}</td></tr>
+        <tr><td>Resident tax line</td><td>${yen(s.limits.secondary)}</td></tr>
+      </table>
+      <p class="${cls}">${t.status === 'over' ? 'At this pace you will go over the health insurance line.' : t.status === 'near' ? 'Getting close to the line — slow down a little.' : 'On track to stay under the line.'}</p>
+      ${t.hoursPerWeekLeft > 0 ? `<p class="muted small">To stay under it you can still work about <b>${t.hoursPerWeekLeft} h a week</b> on average for the rest of the year (on top of shifts already entered).</p>` : ''}
+    </section>
+    <h2>By month</h2>
+    <table class="sum months">
+      <tr><th>Work month</th><th>Wages</th><th>Paid</th></tr>
+      ${t.months.map(m => `<tr class="${m.done ? '' : 'muted'}"><td>${monthLabel(m.month)}</td><td>${yen(m.wage)}</td><td>${Number(m.payday.slice(5, 7))}/${Number(m.payday.slice(8))}</td></tr>`).join('')}
+    </table>
+    <p class="muted small">Forecast = earned + shifts already entered + your average month for months with nothing entered yet. Transport and meals are not income here. Check the line with Kyoto City's 国保 counter.</p>`;
+}
+
+// ---------- settings ----------
+function renderSettings() {
+  const s = settings(), j = s.job;
+  const rates = [...j.rates].sort((a, b) => a.from.localeCompare(b.from));
+  app.innerHTML = `${nav('settings')}
+    <form id="sf" novalidate>
+      <h2>Job</h2>
+      <label for="jname">Name</label><input id="jname" name="jname" value="${esc(j.name)}">
+      <div class="two">
+        <div><label for="bs">Business hours from</label><input id="bs" name="bs" type="time" value="${esc(j.businessStart)}"></div>
+        <div><label for="be">to</label><input id="be" name="be" type="time" value="${esc(j.businessEnd)}"></div>
+      </div>
+      <h2>Hourly wage</h2>
+      <p class="muted small">Each rate applies from its date on. Add a new row when your wage changes — older shifts keep the old rate.</p>
+      <table class="sum rates">
+        <tr><th>From</th><th>営業中</th><th>仕込み</th><th></th></tr>
+        ${rates.map((r, i) => `<tr><td>${esc(r.from === '2000-01-01' ? 'start' : r.from)}</td><td>${yen(r.business)}</td><td>${yen(r.prep)}</td>
+          <td>${rates.length > 1 ? `<button type="button" class="link danger" data-del="${i}" aria-label="Remove rate">✕</button>` : ''}</td></tr>`).join('')}
+      </table>
+      <div class="two three">
+        <div><label for="rf">New rate from</label><input id="rf" name="rf" type="date"></div>
+        <div><label for="rb">営業中 ¥/h</label><input id="rb" name="rb" type="number" inputmode="numeric" min="0"></div>
+        <div><label for="rp">仕込み ¥/h</label><input id="rp" name="rp" type="number" inputmode="numeric" min="0"></div>
+      </div>
+      <button type="button" id="addrate" class="block">Add rate</button>
+      <h2>Per shift</h2>
+      <div class="two">
+        <div><label for="bafter">Break when on site ≥ (min)</label><input id="bafter" name="bafter" type="number" inputmode="numeric" value="${j.breakAfterMin}"></div>
+        <div><label for="bmin">Unpaid break (min)</label><input id="bmin" name="bmin" type="number" inputmode="numeric" value="${j.breakMin}"></div>
+        <div><label for="tr">Transport ¥</label><input id="tr" name="tr" type="number" inputmode="numeric" value="${j.transport}"></div>
+        <div><label for="meal">Meal ¥</label><input id="meal" name="meal" type="number" inputmode="numeric" value="${j.meal}"></div>
+        <div><label for="pd">Payday (next month)</label><input id="pd" name="pd" type="number" inputmode="numeric" min="1" max="28" value="${j.payday}"></div>
+        <div><label for="cap">Weekly limit (h)</label><input id="cap" name="cap" type="number" inputmode="numeric" value="${s.weeklyCapHours}"></div>
+      </div>
+      <h2>Yearly lines (wages only)</h2>
+      <div class="two">
+        <div><label for="lm">Health insurance ¥</label><input id="lm" name="lm" type="number" inputmode="numeric" value="${s.limits.main}"></div>
+        <div><label for="ls">Resident tax ¥</label><input id="ls" name="ls" type="number" inputmode="numeric" value="${s.limits.secondary}"></div>
+      </div>
+      <p id="serr" class="err" role="alert"></p>
+      <button class="primary block">Save settings</button>
+    </form>
+    <h2>Events backup</h2>
+    <div class="row">
+      <button id="exp" class="grow">Export</button>
+      <button id="imp" class="grow">Import</button>
+      <input id="impFile" type="file" accept="application/json,.json" class="hidden">
+    </div>`;
+  const f = app.querySelector('#sf');
+  const num = (name) => Number(f[name].value);
+  const save = (nextJob, extra = {}) => { data.settings.set({ ...s, ...extra, job: nextJob }); toast('Saved'); };
+  app.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
+    redrawSettingsOnce = true;
+    save({ ...j, rates: rates.filter((_, i) => i !== Number(b.dataset.del)) });
+    if (data.mode === 'local') renderSettings();
+  });
+  app.querySelector('#addrate').onclick = () => {
+    if (!DATE_RE.test(f.rf.value) || !(num('rb') > 0) || !(num('rp') > 0)) { app.querySelector('#serr').textContent = 'Fill in the date and both rates.'; return; }
+    redrawSettingsOnce = true;
+    save({ ...j, rates: [...rates.filter(r => r.from !== f.rf.value), { from: f.rf.value, business: num('rb'), prep: num('rp') }] });
+    if (data.mode === 'local') renderSettings();
+  };
+  f.onsubmit = (e) => {
+    e.preventDefault();
+    const vals = ['bafter', 'bmin', 'tr', 'meal', 'pd', 'cap', 'lm', 'ls'].map(num);
+    if (vals.some(v => !Number.isFinite(v) || v < 0) || num('pd') < 1 || num('pd') > 28 || f.be.value <= f.bs.value) {
+      app.querySelector('#serr').textContent = 'Check the numbers: no negatives, payday 1–28, business hours end after they start.';
+      return;
+    }
+    save({ ...j, name: f.jname.value.trim() || 'Work', businessStart: f.bs.value, businessEnd: f.be.value,
+      breakAfterMin: num('bafter'), breakMin: num('bmin'), transport: num('tr'), meal: num('meal'), payday: num('pd') },
+      { weeklyCapHours: num('cap'), limits: { main: num('lm'), secondary: num('ls') } });
+  };
+  app.querySelector('#exp').onclick = () => {
+    const blob = new Blob([JSON.stringify({ events: data.events.list() }, null, 1)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `schedule-${todayTokyo()}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  const file = app.querySelector('#impFile');
+  app.querySelector('#imp').onclick = () => file.click();
+  file.onchange = async () => {
+    try {
+      const parsed = JSON.parse(await file.files[0].text());
+      const list = Array.isArray(parsed) ? parsed : parsed?.events;
+      if (!Array.isArray(list)) throw new Error('No events in this file.');
+      const ok = list.filter(e => e && typeof e === 'object' && !validateEvent(e));
+      if (!ok.length) throw new Error('No valid events in this file.');
+      if (!confirm(`Add ${ok.length} event${ok.length === 1 ? '' : 's'}${list.length > ok.length ? ` (${list.length - ok.length} invalid skipped)` : ''}?`)) return;
+      for (const e of ok) data.events.put({ ...e, id: typeof e.id === 'string' && e.id ? e.id : newId() });
+      toast(`Imported ${ok.length}`);
+    } catch (e) { toast(e.message || 'Could not read that file'); }
+    file.value = '';
+  };
+}
+
+let toastTimer;
+function toast(msg) {
+  let el = document.querySelector('.toast');
+  if (!el) { el = document.createElement('div'); el.className = 'toast'; document.body.append(el); }
+  el.textContent = msg;
+  el.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.add('hidden'), 2500);
+}
+
+// ---------- entry points (called by main.js) ----------
+export function mountSchedule(d) {
+  data = d;
+  // Redraw view screens when data changes (another device, or our own save); never wipe a form being typed.
+  const redraw = () => {
+    if (!location.hash.startsWith('#schedule')) return;
+    if (['week', 'month', 'money'].includes(screen)) routeSchedule(params);
+    else if (screen === 'settings' && redrawSettingsOnce) { redrawSettingsOnce = false; renderSettings(); }
+  };
+  data.events.onChange(redraw);
+  data.settings.onChange(redraw);
+}
+
+export function routeSchedule(parts = []) {
+  params = parts;
+  const [s, a, b] = parts;
+  if (s === 'month') { screen = 'month'; renderMonth(a); }
+  else if (s === 'new') { screen = 'form'; renderForm(null, a); }
+  else if (s === 'edit') { screen = 'form'; renderForm(a, b); }
+  else if (s === 'money') { screen = 'money'; renderMoney(a); }
+  else if (s === 'settings') { screen = 'settings'; renderSettings(); }
+  else { screen = 'week'; renderWeek(s === 'week' ? a : undefined); }
+}
