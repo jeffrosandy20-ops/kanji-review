@@ -8,7 +8,7 @@ const S = (date, start, end, ate = true) => ({ date, start, end, ate });
 test('defaults match the agreed numbers', () => {
   assert.equal(job.businessStart, '11:30');
   assert.equal(job.businessEnd, '20:30');
-  assert.deepEqual(rateFor(job, '2026-12-01'), { business: 1160, prep: 1122 });
+  assert.deepEqual(rateFor(job, '2026-12-01'), { business: 1160, prep: 1122, meal: 300 });
   assert.equal(job.breakAfterMin, 405);
   assert.equal(job.breakMin, 45);
   assert.equal(job.transport, 460);
@@ -52,7 +52,7 @@ test('wage change mid-month uses the rate on each shift date', () => {
   const j = { ...job, rates: [{ from: '2026-04-01', business: 1160, prep: 1122 }, { from: '2026-11-16', business: 1200, prep: 1160 }] };
   assert.equal(shiftPay(S('2026-11-15', '12:00', '13:00'), j).wage, 1160);
   assert.equal(shiftPay(S('2026-11-16', '12:00', '13:00'), j).wage, 1200);
-  assert.deepEqual(rateFor(j, '2026-01-01'), { business: 1160, prep: 1122 }); // before first: earliest
+  assert.deepEqual(rateFor(j, '2026-01-01'), { business: 1160, prep: 1122, meal: 300 }); // before first: earliest
 });
 
 test('weekHours counts the whole Mon-Sun week across a month boundary', () => {
@@ -83,7 +83,7 @@ test('tracker year 2026 = work Dec 2025 … Nov 2026 (by payday)', () => {
   assert.equal(t.earned, 11600);
   assert.equal(t.months.length, 12);
   assert.equal(t.months[0].month, '2025-12');
-  assert.equal(t.months[0].payday, '2026-01-25');
+  assert.equal(t.months[0].payday, '2026-01-23'); // 25 Jan 2026 is a Sunday → Friday 23rd
   assert.equal(t.months[11].month, '2026-11');
 });
 
@@ -190,4 +190,41 @@ test('transport once per day per job; meals per shift', () => {
   assert.equal(monthSummary(list, two, '2026-05', 'j2').transport, 700);
   const twin = { ...lunch };
   assert.equal(monthSummary([lunch, twin], two, '2026-05').transport, 460);
+});
+
+// ---- meal price by date, weekend payday, payslips ----
+import { paydayFor, slipTotals } from '../js/pay.js';
+import { cleanSlips } from '../js/data.js';
+
+test('a rate row can change the meal price from its date', () => {
+  const j = { ...job, rates: [{ from: '2000-01-01', business: 1164, prep: 1122, meal: 250 }, { from: '2026-04-01', business: 1164, prep: 1122, meal: 300 }] };
+  assert.equal(shiftPay(S('2026-03-31', '18:00', '20:30'), j).meal, 250);
+  assert.equal(shiftPay(S('2026-04-01', '18:00', '20:30'), j).meal, 300);
+  assert.equal(shiftPay(S('2026-04-01', '18:00', '20:30', false), j).meal, 0);
+  assert.equal(rateFor(job, '2026-04-01').meal, 300); // no meal in the row: the job's meal
+});
+
+test('payday on a weekend moves to the Friday before', () => {
+  assert.equal(paydayFor('2026-09', job), '2026-10-23'); // 25 Oct 2026 = Sunday
+  assert.equal(paydayFor('2026-06', job), '2026-07-24'); // Saturday
+  assert.equal(paydayFor('2026-10', job), '2026-11-25'); // Wednesday
+});
+
+test('slip totals and the tracker uses slips for the main job', () => {
+  const slip = { regular: 40, prep: 5, days: 10, base: 50000, extra: 2000, transport: 4000, meal: 3000, net: 53000 };
+  assert.deepEqual(slipTotals(slip), { taxable: 52000, expectedNet: 53000, otherDeductions: 0 });
+  const s = { ...two, slips: { '2026-08': slip } };
+  const shifts = [{ date: '2026-08-02', start: '18:00', end: '20:00', ate: true }, { date: '2026-08-03', start: '07:00', end: '15:00', ate: true, job: 'j2' }];
+  const t = yearTracker(shifts, s, 2026, '2026-12-14');
+  assert.equal(t.earned, 52000 + 7250); // slip replaces main-job shifts; other job still counts
+  assert.equal(t.months.find(m => m.month === '2026-08').slip, true);
+});
+
+test('cleanSlips keeps valid months and numbers only', () => {
+  const c = cleanSlips({ '2026-08': { base: '100', net: 90, note: ' x ' }, '2026-13': { base: 1 }, bad: {}, '2026-07': { base: -1 } });
+  assert.deepEqual(Object.keys(c), ['2026-08']);
+  assert.equal(c['2026-08'].base, 100);
+  assert.equal(c['2026-08'].extra, 0);
+  assert.equal(c['2026-08'].note, 'x');
+  assert.deepEqual(cleanSlips(null), {});
 });

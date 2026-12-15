@@ -3,8 +3,8 @@
 //  #schedule/new/<date>      add event                #schedule/edit/<id>/<date> edit event (date = tapped occurrence)
 //  #schedule/money[/<year>]  yearly income tracker    #schedule/settings         pay settings + import/export
 import { PERIODS, validateEvent, expandEvents, shiftsFrom, newId, cleanEvent, parseTime } from './events.js';
-import { shiftPay, weekHours, monthSummary, yearTracker, rateFor, addDays, mondayOf, parseDate, toMin, jobFor, jobKey, dayPay } from './pay.js';
-import { cleanJobs } from './data.js';
+import { shiftPay, weekHours, monthSummary, yearTracker, rateFor, addDays, mondayOf, parseDate, toMin, jobFor, jobKey, dayPay, slipTotals } from './pay.js';
+import { cleanJobs, cleanSlip, cleanSlips, SLIP_FIELDS } from './data.js';
 
 const app = document.getElementById('app');
 let data = null, screen = null, params = [];
@@ -136,6 +136,7 @@ function renderMonth(month) {
       }).join('')}
     </div>
     ${jobIds.map(id => payCard(monthSummary(shifts, settings(), m, id), m, jobIds.length > 1 ? job(id).name : '')).join('')}
+    ${slipCard(monthSummary(shifts, settings(), m, 'main'), m)}
     <p class="muted small"><i class="dot class"></i> class <i class="dot work"></i> work <i class="dot other"></i> other</p>`;
 }
 
@@ -152,6 +153,77 @@ function payCard(sum, m, name) {
       </table>
       <p class="muted small">Paid on ${dayLabel(sum.payday)} ${sum.payday.slice(0, 4)}. Before tax or other deductions.</p>
     </section>`;
+}
+
+// ---------- payslip ----------
+// The month's payslip next to what the calendar says, so mistakes on either side show up.
+function slipCard(sum, m) {
+  const slip = settings().slips[m];
+  if (!slip) {
+    return sum.shifts ? `<p><a class="btn block" href="#schedule/slip/${m}">Enter the payslip for ${monthLabel(m)}</a></p>` : '';
+  }
+  const t = slipTotals(slip);
+  const r = rateFor(job(), `${m}-15`);
+  const shopMaths = Math.round(slip.regular * r.business + slip.prep * r.prep);
+  const mark = (a, b, tol = 0) => Math.abs(a - b) <= tol ? '<span class="good">✓</span>' : `<span class="warn">${a > b ? '+' : '−'}${typeof a === 'number' && Math.abs(a - b) >= 100 ? yen(Math.abs(a - b)) : Math.round(Math.abs(a - b) * 100) / 100}</span>`;
+  const h = (min) => Math.round(min / 60 * 100) / 100;
+  const row = (label, cal, sl, diff) => `<tr><td>${label}</td><td>${cal}</td><td>${sl}</td><td>${diff ?? ''}</td></tr>`;
+  return `<section class="card">
+    <h2 style="margin-top:0">Payslip check · ${monthLabel(m)}</h2>
+    <table class="sum slip">
+      <tr><th></th><th>Calendar</th><th>Slip</th><th></th></tr>
+      ${row('Days', sum.days, slip.days, mark(slip.days, sum.days))}
+      ${row('営業 / 通常 h', h(sum.businessMin), slip.regular, mark(slip.regular, h(sum.businessMin)))}
+      ${row('仕込み h', h(sum.prepMin), slip.prep, mark(slip.prep, h(sum.prepMin)))}
+      ${row('Wages (基本給)', yen(sum.wage), yen(slip.base), mark(slip.base, sum.wage, 1))}
+      ${slip.extra ? row('Other taxable (調整手当 …)', '—', yen(slip.extra)) : ''}
+      ${row('Transport', yen(sum.transport), yen(slip.transport), mark(slip.transport, sum.transport))}
+      ${row('Meals', yen(sum.meal), yen(slip.meal), mark(slip.meal, sum.meal))}
+      <tr class="total"><td>Take-home</td><td>${yen(sum.net)}</td><td>${yen(slip.net)}</td><td>${mark(slip.net, sum.net, 1)}</td></tr>
+    </table>
+    <p class="small">Shop's maths: ${slip.regular} h × ${yen(r.business)} + ${slip.prep} h × ${yen(r.prep)} = ${yen(shopMaths)}
+      ${Math.abs(shopMaths - slip.base) <= 1 ? '<span class="good">✓ matches 基本給</span>' : `<span class="warn">≠ 基本給 ${yen(slip.base)} (check the rate, or a wage change this month)</span>`}</p>
+    ${t.otherDeductions ? `<p class="small warn">The slip's own sum is off by ${yen(t.otherDeductions)} (tax or another deduction?)</p>` : ''}
+    ${slip.note ? `<p class="muted small">${esc(slip.note)}</p>` : ''}
+    <p class="muted small">+ = the slip says more than the calendar. The yearly tracker uses the slip for this month.</p>
+    <a class="btn block" href="#schedule/slip/${m}">Edit payslip</a>
+  </section>`;
+}
+
+function renderSlip(month) {
+  const m = /^\d{4}-(0[1-9]|1[0-2])$/.test(month || '') ? month : todayTokyo().slice(0, 7);
+  const cur = settings().slips[m] || {};
+  const f = (k, label, step = '1') => `<div><label for="sl-${k}">${label}</label><input id="sl-${k}" name="${k}" type="number" inputmode="decimal" min="0" step="${step}" value="${cur[k] ?? ''}"></div>`;
+  app.innerHTML = `<h1>Payslip · ${monthLabel(m)} work</h1>
+    <p class="muted small">Type the numbers from the slip (給与支払明細書) for work done in ${monthLabel(m)}.</p>
+    <form id="slf" novalidate>
+      <div class="two">
+        ${f('regular', '通常 hours (memo)', '0.25')}${f('prep', '仕込 hours (memo)', '0.25')}
+        ${f('days', '出勤 days', '0.5')}${f('base', '基本給 ¥')}
+        ${f('extra', 'Other taxable ¥ (調整手当, 特別休日手当, ヘルプ, 紹介料 …)')}${f('transport', 'Transport ¥ (all 非課税 交通)')}
+        ${f('meal', '食事代控除 ¥')}${f('net', '差引支給額 ¥')}
+      </div>
+      <label for="sl-note">Note</label><input id="sl-note" name="note" value="${esc(cur.note || '')}" autocomplete="off">
+      <p id="slerr" class="err" role="alert"></p>
+      <button class="primary block">Save payslip</button>
+    </form>
+    ${settings().slips[m] ? '<p><button id="sldel" class="danger block">Delete this payslip</button></p>' : ''}
+    <p><a class="btn block" href="#schedule/month/${m}">Cancel</a></p>`;
+  const form = app.querySelector('#slf');
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    const raw = Object.fromEntries(SLIP_FIELDS.map(k => [k, form[k].value === '' ? 0 : Number(form[k].value)]));
+    const c = cleanSlip({ ...raw, note: form.note.value });
+    if (!c || !c.net) { app.querySelector('#slerr').textContent = 'Fill in at least 差引支給額; no negative numbers.'; return; }
+    data.settings.set({ ...settings(), slips: { ...settings().slips, [m]: c } });
+    location.hash = `#schedule/month/${m}`;
+  };
+  app.querySelector('#sldel')?.addEventListener('click', () => {
+    if (!confirm('Delete this payslip?')) return;
+    const next = { ...settings().slips }; delete next[m];
+    data.settings.set({ ...settings(), slips: next });
+    location.hash = `#schedule/month/${m}`;
+  });
 }
 
 // ---------- form ----------
@@ -310,7 +382,7 @@ function renderMoney(yearParam) {
     <h2>By month</h2>
     <table class="sum months">
       <tr><th>Work month</th><th>Wages</th><th>Paid</th></tr>
-      ${t.months.map(m => `<tr class="${m.done ? '' : 'muted'}"><td>${monthLabel(m.month)}</td><td>${yen(m.wage)}</td><td>${Number(m.payday.slice(5, 7))}/${Number(m.payday.slice(8))}</td></tr>`).join('')}
+      ${t.months.map(m => `<tr class="${m.done ? '' : 'muted'}"><td>${monthLabel(m.month)}</td><td>${yen(m.wage)}${m.slip ? ' <span class="tag act">slip</span>' : ''}</td><td>${Number(m.payday.slice(5, 7))}/${Number(m.payday.slice(8))}</td></tr>`).join('')}
     </table>
     <p class="muted small">Forecast = earned + shifts already entered + your average month for months with nothing entered yet. Transport and meals are not income here. Check the line with Kyoto City's 国保 counter.</p>`;
 }
@@ -330,14 +402,15 @@ function renderSettings() {
       <h2>Hourly wage</h2>
       <p class="muted small">Each rate applies from its date on. Add a new row when your wage changes — older shifts keep the old rate.</p>
       <table class="sum rates">
-        <tr><th>From</th><th>営業中</th><th>仕込み</th><th></th></tr>
-        ${rates.map((r, i) => `<tr><td>${esc(r.from === '2000-01-01' ? 'start' : r.from)}</td><td>${yen(r.business)}</td><td>${yen(r.prep)}</td>
+        <tr><th>From</th><th>営業中</th><th>仕込み</th><th>Meal</th><th></th></tr>
+        ${rates.map((r, i) => `<tr><td>${esc(r.from === '2000-01-01' ? 'start' : r.from)}</td><td>${yen(r.business)}</td><td>${yen(r.prep)}</td><td>${yen(Number.isFinite(r.meal) ? r.meal : j.meal)}</td>
           <td>${rates.length > 1 ? `<button type="button" class="link danger" data-del="${i}" aria-label="Remove rate">✕</button>` : ''}</td></tr>`).join('')}
       </table>
       <div class="two three">
         <div><label for="rf">New rate from</label><input id="rf" name="rf" type="date"></div>
         <div><label for="rb">営業中 ¥/h</label><input id="rb" name="rb" type="number" inputmode="numeric" min="0"></div>
         <div><label for="rp">仕込み ¥/h</label><input id="rp" name="rp" type="number" inputmode="numeric" min="0"></div>
+        <div><label for="rm">Meal ¥ (optional)</label><input id="rm" name="rm" type="number" inputmode="numeric" min="0"></div>
       </div>
       <button type="button" id="addrate" class="block">Add rate</button>
       <h2>Per shift</h2>
@@ -395,7 +468,7 @@ function renderSettings() {
   app.querySelector('#addrate').onclick = () => {
     if (!DATE_RE.test(f.rf.value) || !(num('rb') > 0) || !(num('rp') > 0)) { app.querySelector('#serr').textContent = 'Fill in the date and both rates.'; return; }
     redrawSettingsOnce = true;
-    save({ ...j, rates: [...rates.filter(r => r.from !== f.rf.value), { from: f.rf.value, business: num('rb'), prep: num('rp') }] });
+    save({ ...j, rates: [...rates.filter(r => r.from !== f.rf.value), { from: f.rf.value, business: num('rb'), prep: num('rp'), ...(f.rm.value !== '' && num('rm') >= 0 ? { meal: num('rm') } : {}) }] });
     if (data.mode === 'local') renderSettings();
   };
   f.onsubmit = (e) => {
@@ -436,7 +509,7 @@ function renderSettings() {
     setJobs(s.otherJobs.filter(x => x.id !== id));
   });
   app.querySelector('#exp').onclick = () => {
-    const blob = new Blob([JSON.stringify({ events: data.events.list(), otherJobs: settings().otherJobs }, null, 1)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ events: data.events.list(), otherJobs: settings().otherJobs, rates: settings().job.rates, slips: settings().slips }, null, 1)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = `schedule-${todayTokyo()}.json`;
@@ -456,15 +529,18 @@ function renderSettings() {
       const jobs = cleanJobs(parsed?.otherJobs);
       // …and main-job wage rates (same "from" date = replaced).
       const newRates = cleanRates(parsed?.rates);
+      const newSlips = cleanSlips(parsed?.slips);
+      const slipNote = Object.keys(newSlips).length ? ` and ${Object.keys(newSlips).length} payslip${Object.keys(newSlips).length === 1 ? '' : 's'}` : '';
       const jobNote = jobs.length ? ` and ${jobs.length} other job${jobs.length === 1 ? '' : 's'} (${jobs.map(o => o.name).join(', ')})` : '';
-      const rateNote = newRates.length ? `\n\nWage rates: ${newRates.map(r => `from ${r.from === '2000-01-01' ? 'start' : r.from} 営業 ¥${r.business} / 仕込み ¥${r.prep}`).join('; ')}` : '';
-      if (!confirm(`Add ${ok.length} event${ok.length === 1 ? '' : 's'}${jobNote}${list.length > ok.length ? ` (${list.length - ok.length} invalid skipped)` : ''}?${rateNote}`)) return;
-      if (jobs.length || newRates.length) {
+      const rateNote = newRates.length ? `\n\nWage rates: ${newRates.map(r => `from ${r.from === '2000-01-01' ? 'start' : r.from} 営業 ¥${r.business} / 仕込み ¥${r.prep}${r.meal !== undefined ? ` / meal ¥${r.meal}` : ''}`).join('; ')}` : '';
+      if (!confirm(`Add ${ok.length} event${ok.length === 1 ? '' : 's'}${jobNote}${slipNote}${list.length > ok.length ? ` (${list.length - ok.length} invalid skipped)` : ''}?${rateNote}`)) return;
+      if (jobs.length || newRates.length || slipNote) {
         const cur = settings(), ids = new Set(jobs.map(o => o.id)), froms = new Set(newRates.map(r => r.from));
         data.settings.set({
           ...cur,
           otherJobs: [...cur.otherJobs.filter(o => !ids.has(o.id)), ...jobs],
           job: { ...cur.job, rates: [...cur.job.rates.filter(r => !froms.has(r.from)), ...newRates] },
+          slips: { ...cur.slips, ...newSlips },
         });
       }
       for (const e of ok) data.events.put(e);
@@ -478,7 +554,7 @@ function renderSettings() {
 export function cleanRates(list) {
   if (!Array.isArray(list)) return [];
   return list.filter(r => r && typeof r.from === 'string' && DATE_RE.test(r.from) && Number(r.business) > 0 && Number(r.prep) > 0)
-    .map(r => ({ from: r.from, business: Number(r.business), prep: Number(r.prep) }));
+    .map(r => ({ from: r.from, business: Number(r.business), prep: Number(r.prep), ...(Number(r.meal) >= 0 && r.meal !== undefined && r.meal !== null && r.meal !== '' ? { meal: Number(r.meal) } : {}) }));
 }
 
 let toastTimer;
@@ -511,6 +587,7 @@ export function routeSchedule(parts = []) {
   else if (s === 'new') { screen = 'form'; renderForm(null, a); }
   else if (s === 'edit') { screen = 'form'; renderForm(a, b); }
   else if (s === 'money') { screen = 'money'; renderMoney(a); }
+  else if (s === 'slip') { screen = 'slip'; renderSlip(a); }
   else if (s === 'settings') { screen = 'settings'; renderSettings(); }
   else { screen = 'week'; renderWeek(s === 'week' ? a : undefined); }
 }

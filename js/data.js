@@ -25,7 +25,32 @@ export function withDefaults(s) {
     ...DEFAULT_SETTINGS, ...src, job,
     limits: { ...DEFAULT_SETTINGS.limits, ...(src.limits || {}) },
     otherJobs: cleanJobs(src.otherJobs),
+    slips: cleanSlips(src.slips),
   };
+}
+
+// Payslips by work month: {'YYYY-MM': {regular, prep, days, base, extra, transport, meal, net}}.
+export const SLIP_FIELDS = ['regular', 'prep', 'days', 'base', 'extra', 'transport', 'meal', 'net'];
+export function cleanSlip(o) {
+  if (!o || typeof o !== 'object') return null;
+  const out = {};
+  for (const k of SLIP_FIELDS) {
+    const v = Number(o[k] ?? 0);
+    if (!Number.isFinite(v) || v < 0) return null;
+    out[k] = v;
+  }
+  if (typeof o.note === 'string' && o.note.trim()) out.note = o.note.trim().slice(0, 200);
+  return out;
+}
+export function cleanSlips(src) {
+  const out = {};
+  if (!src || typeof src !== 'object' || Array.isArray(src)) return out;
+  for (const [m, o] of Object.entries(src)) {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(m)) continue;
+    const c = cleanSlip(o);
+    if (c) out[m] = c;
+  }
+  return out;
 }
 
 // Extra flat-rate jobs: keep only well-formed ones.

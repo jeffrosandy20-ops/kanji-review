@@ -52,7 +52,8 @@ function estimates(from, until) {
   const shifts = shiftsFrom(expandEvents(data.events.list(), `${firstWork}-01`, addDays(`${nextMonth(lastWork)}-01`, -1)));
   const allowance = rate ? money().allowanceIdr * rate.jpyPerIdr : null;
   for (let m = from; m <= until; m = nextMonth(m)) {
-    out[m] = { pay: monthSummary(shifts, s, workMonthFor(m)).net, allowance };
+    const slip = s.slips?.[workMonthFor(m)];
+    out[m] = { pay: slip ? slip.net + monthSummary(shifts.filter(x => x.job), s, workMonthFor(m)).net : monthSummary(shifts, s, workMonthFor(m)).net, allowance };
   }
   return out;
 }

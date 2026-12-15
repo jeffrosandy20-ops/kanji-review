@@ -154,3 +154,4 @@ table.sum.pots td:last-child { font-size: 18px; }
 .scroll-x { overflow-x: auto; }
 table.split input.pct { width: 52px; padding: 8px 4px; text-align: center; }
 table.split th { font-size: 12px; font-weight: 600; text-align: center; }
+table.slip td:nth-child(n+2) { white-space: nowrap; }
