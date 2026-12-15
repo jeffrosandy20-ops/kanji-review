@@ -1,5 +1,5 @@
 // Calendar events: classes, work shifts and other. Pure helpers.
-// Event: {id, type:'class'|'work'|'other', title, date, start, end, repeatUntil?, skipDates?, ate?, note?}
+// Event: {id, type:'class'|'work'|'other', title, date, start, end, repeatUntil?, skipDates?, ate?, job?, note?}
 import { parseDate, addDays } from './pay.js';
 
 export const PERIODS = [
@@ -46,7 +46,7 @@ export function expandEvents(events, from, to) {
 
 export const shiftsFrom = (occurrences) => occurrences
   .filter(o => o.type === 'work')
-  .map(o => ({ date: o.date, start: o.start, end: o.end, ate: o.ate !== false }));
+  .map(o => ({ date: o.date, start: o.start, end: o.end, ate: o.ate !== false, ...(o.job ? { job: o.job } : {}) }));
 
 const ID_RE = /^[\w-]{1,64}$/;
 
@@ -64,7 +64,10 @@ export function cleanEvent(raw) {
     const skips = raw.skipDates.filter(d => validDate(d));
     if (skips.length) ev.skipDates = skips;
   }
-  if (ev.type === 'work') ev.ate = raw.ate !== false;
+  if (ev.type === 'work') {
+    ev.ate = raw.ate !== false;
+    if (typeof raw.job === 'string' && ID_RE.test(raw.job) && raw.job !== 'main') ev.job = raw.job;
+  }
   if (str(raw.note).trim()) ev.note = str(raw.note).trim();
   return validateEvent(ev) ? null : ev;
 }

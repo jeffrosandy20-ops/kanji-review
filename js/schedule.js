@@ -3,7 +3,8 @@
 //  #schedule/new/<date>      add event                #schedule/edit/<id>/<date> edit event (date = tapped occurrence)
 //  #schedule/money[/<year>]  yearly income tracker    #schedule/settings         pay settings + import/export
 import { PERIODS, validateEvent, expandEvents, shiftsFrom, newId, cleanEvent, parseTime } from './events.js';
-import { shiftPay, weekHours, monthSummary, yearTracker, rateFor, addDays, mondayOf, parseDate, toMin } from './pay.js';
+import { shiftPay, weekHours, monthSummary, yearTracker, rateFor, addDays, mondayOf, parseDate, toMin, jobFor, jobKey } from './pay.js';
+import { cleanJobs } from './data.js';
 
 const app = document.getElementById('app');
 let data = null, screen = null, params = [];
@@ -50,7 +51,7 @@ function wireTimeFields(root) {
 }
 
 const settings = () => data.settings.get();
-const job = () => settings().job;
+const job = (id) => jobFor(settings(), id);
 const occurrences = (from, to) => expandEvents(data.events.list(), from, to);
 const shiftsBetween = (from, to) => shiftsFrom(occurrences(from, to));
 
@@ -72,8 +73,8 @@ function capBar(hours) {
 }
 
 function eventBlock(o) {
-  const pay = o.type === 'work' ? shiftPay({ ...o, ate: o.ate !== false }, job()) : null;
-  const title = o.type === 'work' ? (o.title || job().name) : o.title;
+  const pay = o.type === 'work' ? shiftPay({ ...o, ate: o.ate !== false }, job(o.job)) : null;
+  const title = o.type === 'work' ? (o.title || job(o.job).name) : o.title;
   return `<a class="ev ${esc(o.type)}" href="#schedule/edit/${esc(o.id)}/${esc(o.date)}">
     <span class="ev-time">${esc(o.start)}–${esc(o.end)}</span>
     <span class="grow ev-title">${esc(title)}${o.repeatUntil ? ' <span class="muted">↻</span>' : ''}</span>
@@ -86,7 +87,7 @@ function renderWeek(date) {
   const mon = mondayOf(date && DATE_RE.test(date) ? date : today), sun = addDays(mon, 6);
   const occ = occurrences(mon, sun);
   const shifts = shiftsFrom(occ);
-  const weekPay = shifts.reduce((t, s) => t + shiftPay(s, job()).net, 0);
+  const weekPay = shifts.reduce((t, s) => t + shiftPay(s, job(s.job)).net, 0);
   const days = Array.from({ length: 7 }, (_, i) => addDays(mon, i));
   app.innerHTML = `${nav('week')}
     <div class="row navrow">
@@ -95,7 +96,7 @@ function renderWeek(date) {
         ${mon <= today && today <= sun ? '' : `<br><a href="#schedule/week/${today}" class="small">Back to today</a>`}</div>
       <a class="btn" href="#schedule/week/${addDays(mon, 7)}" aria-label="Next week">›</a>
     </div>
-    ${capBar(weekHours(shifts, job(), mon))}
+    ${capBar(weekHours(shifts, settings(), mon))}
     ${shifts.length ? `<p class="muted small">Shifts this week: ${shifts.length} · take-home ${yen(weekPay)}</p>` : ''}
     ${days.map(d => {
       const list = occ.filter(o => o.date === d);
@@ -113,7 +114,9 @@ function renderMonth(month) {
   const m = /^\d{4}-\d{2}$/.test(month || '') ? month : today.slice(0, 7);
   const first = `${m}-01`, last = lastDay(m);
   const occ = occurrences(first, last);
-  const sum = monthSummary(shiftsFrom(occ), job(), m);
+  const shifts = shiftsFrom(occ);
+  // One pay card per job: the main job always, other jobs only in months they have shifts.
+  const jobIds = ['main', ...settings().otherJobs.map(o => o.id).filter(id => shifts.some(x => jobKey(x) === id))];
   const start = mondayOf(first);
   const cells = [];
   for (let d = start; d <= last || cells.length % 7; d = addDays(d, 1)) cells.push(d);
@@ -131,8 +134,13 @@ function renderMonth(month) {
           <span>${Number(d.slice(8))}</span><span class="dots">${types.map(t => `<i class="dot ${t}"></i>`).join('')}</span></a>`;
       }).join('')}
     </div>
-    <section class="card">
-      <h2 style="margin-top:0">Pay for ${monthLabel(m)}</h2>
+    ${jobIds.map(id => payCard(monthSummary(shifts, settings(), m, id), m, jobIds.length > 1 ? job(id).name : '')).join('')}
+    <p class="muted small"><i class="dot class"></i> class <i class="dot work"></i> work <i class="dot other"></i> other</p>`;
+}
+
+function payCard(sum, m, name) {
+  return `<section class="card">
+      <h2 style="margin-top:0">Pay for ${monthLabel(m)}${name ? ` · ${esc(name)}` : ''}</h2>
       <table class="sum">
         <tr><td>Shifts</td><td>${sum.shifts}</td></tr>
         <tr><td>Paid time</td><td>${hm(sum.paidMin)}</td></tr>
@@ -142,8 +150,7 @@ function renderMonth(month) {
         <tr class="total"><td>Take-home</td><td>${yen(sum.net)}</td></tr>
       </table>
       <p class="muted small">Paid on ${dayLabel(sum.payday)} ${sum.payday.slice(0, 4)}. Before tax or other deductions.</p>
-    </section>
-    <p class="muted small"><i class="dot class"></i> class <i class="dot work"></i> work <i class="dot other"></i> other</p>`;
+    </section>`;
 }
 
 // ---------- form ----------
@@ -161,6 +168,9 @@ function renderForm(id, date) {
       <div class="seg" role="radiogroup">
         ${['class', 'work', 'other'].map(t => `<label><input type="radio" name="type" value="${t}" ${ev.type === t ? 'checked' : ''}><span>${t[0].toUpperCase() + t.slice(1)}</span></label>`).join('')}
       </div>
+      ${settings().otherJobs.length ? `<div class="only-work"><label for="job">Job</label>
+        <select id="job" name="job">${[{ id: 'main', name: settings().job.name }, ...settings().otherJobs]
+          .map(o => `<option value="${esc(o.id)}" ${jobKey(ev) === o.id ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select></div>` : ''}
       <label for="title">Title</label>
       <input id="title" name="title" value="${esc(ev.title)}" autocomplete="off">
       <div class="periods only-class"><span class="muted small">Period:</span>
@@ -175,7 +185,7 @@ function renderForm(id, date) {
       <label class="check"><input type="checkbox" name="repeat" ${ev.repeatUntil ? 'checked' : ''}> Repeats every week</label>
       <div class="repeat-until ${ev.repeatUntil ? '' : 'hidden'}"><label for="until">Until</label>
         <input id="until" name="until" type="date" value="${esc(ev.repeatUntil || '')}"></div>
-      <label class="check only-work"><input type="checkbox" name="ate" ${ev.ate !== false ? 'checked' : ''}> Ate staff meal (まかない −${yen(job().meal)})</label>
+      <label class="check only-work" id="ateRow"><input type="checkbox" name="ate" ${ev.ate !== false ? 'checked' : ''}> Ate staff meal (まかない −<span id="mealYen">${yen(job(ev.job).meal)}</span>)</label>
       <div id="preview" class="card only-work"></div>
       <label for="note">Note</label>
       <input id="note" name="note" value="${esc(ev.note || '')}" autocomplete="off">
@@ -196,6 +206,7 @@ function renderForm(id, date) {
     };
     if (f.repeat.checked) out.repeatUntil = f.until.value; else { delete out.repeatUntil; delete out.skipDates; }
     if (type === 'work') out.ate = f.ate.checked; else delete out.ate;
+    if (type === 'work' && f.job && f.job.value !== 'main') out.job = f.job.value; else delete out.job;
     if (!out.note) delete out.note;
     return out;
   };
@@ -203,18 +214,22 @@ function renderForm(id, date) {
     const cur = read();
     app.querySelectorAll('.only-class').forEach(x => x.classList.toggle('hidden', cur.type !== 'class'));
     app.querySelectorAll('.only-work').forEach(x => x.classList.toggle('hidden', cur.type !== 'work'));
-    f.title.placeholder = cur.type === 'work' ? job().name : cur.type === 'class' ? 'e.g. Modern Control Engineering' : 'e.g. Dentist';
+    const j = job(cur.job);
+    f.title.placeholder = cur.type === 'work' ? j.name : cur.type === 'class' ? 'e.g. Modern Control Engineering' : 'e.g. Dentist';
+    app.querySelector('#mealYen').textContent = yen(j.meal);
+    if (cur.type === 'work') app.querySelector('#ateRow').classList.toggle('hidden', !j.meal);
     app.querySelector('.repeat-until').classList.toggle('hidden', !f.repeat.checked);
     const pv = app.querySelector('#preview');
     if (cur.type === 'work' && !validateEvent({ ...cur, repeatUntil: undefined })) {
-      const p = shiftPay({ ...cur, ate: cur.ate !== false }, job());
+      const p = shiftPay({ ...cur, ate: cur.ate !== false }, j);
       // Weekly hours with this shift (replacing its old version if editing).
       const mon = mondayOf(cur.date), sun = addDays(mon, 6);
       const others = shiftsFrom(expandEvents(data.events.list().filter(e => e.id !== ev.id), mon, sun));
-      const wk = weekHours([...others, { ...cur, ate: true }], job(), cur.date);
+      const wk = weekHours([...others, { ...cur, ate: true }], settings(), cur.date);
       const cap = settings().weeklyCapHours;
+      const r = rateFor(j, cur.date);
       pv.innerHTML = `<div><b>${hm(p.paidMin)}</b> paid${p.breakMin ? ` <span class="muted">(${p.breakMin} min break unpaid)</span>` : ''}</div>
-        <div class="muted small">${p.prepMin ? `仕込み ${hm(p.prepMin)} × ${yen(rateFor(job(), cur.date).prep)}` : ''}${p.prepMin && p.businessMin ? ' + ' : ''}${p.businessMin ? `営業 ${hm(p.businessMin)} × ${yen(rateFor(job(), cur.date).business)}` : ''}</div>
+        <div class="muted small">${j.flat ? `${hm(p.paidMin)} × ${yen(r.business)}` : `${p.prepMin ? `仕込み ${hm(p.prepMin)} × ${yen(r.prep)}` : ''}${p.prepMin && p.businessMin ? ' + ' : ''}${p.businessMin ? `営業 ${hm(p.businessMin)} × ${yen(r.business)}` : ''}`}</div>
         <div>${yen(p.wage)} + ${yen(p.transport)} transport${p.meal ? ` − ${yen(p.meal)} meal` : ''} = <b>${yen(p.net)}</b></div>
         <div class="${wk > cap ? 'err' : 'muted'} small">That week: ${Math.round(wk * 10) / 10} / ${cap} h${wk > cap ? ' — over the limit!' : ''}</div>`;
     } else pv.innerHTML = '';
@@ -240,7 +255,7 @@ function renderForm(id, date) {
     if (out.type === 'work') {
       const mon = mondayOf(out.date), sun = addDays(mon, 6);
       const others = shiftsFrom(expandEvents(data.events.list().filter(x => x.id !== ev.id), mon, sun));
-      const wk = weekHours([...others, { ...out, ate: true }], job(), out.date);
+      const wk = weekHours([...others, { ...out, ate: true }], settings(), out.date);
       if (wk > settings().weeklyCapHours && !confirm(`That week would be ${Math.round(wk * 10) / 10} h — over your ${settings().weeklyCapHours} h limit. Save anyway?`)) return;
     }
     data.events.put(out);
@@ -340,6 +355,26 @@ function renderSettings() {
       <p id="serr" class="err" role="alert"></p>
       <button class="primary block">Save settings</button>
     </form>
+    <h2>Other jobs</h2>
+    <p class="muted small">Jobs paid one hourly rate (no 営業/仕込み). Pick the job when you add a work shift. Their wages count toward the weekly limit and the yearly lines.</p>
+    ${s.otherJobs.length ? `<table class="sum rates">
+      <tr><th>Job</th><th>¥/h</th><th>Transport</th><th>Meal</th><th></th></tr>
+      ${s.otherJobs.map(o => `<tr><td>${esc(o.name)}</td><td>${yen(o.rate)}</td><td>${yen(o.transport)}</td><td>${yen(o.meal)}</td>
+        <td><button type="button" class="link danger" data-deljob="${esc(o.id)}" aria-label="Remove ${esc(o.name)}">✕</button></td></tr>`).join('')}
+    </table>` : ''}
+    <form id="jf" novalidate>
+      <label for="ojname">Name</label><input id="ojname" name="ojname" autocomplete="off" placeholder="e.g. Hotel">
+      <div class="two">
+        <div><label for="ojrate">Hourly wage ¥</label><input id="ojrate" name="ojrate" type="number" inputmode="numeric" min="0"></div>
+        <div><label for="ojtr">Transport ¥ per shift</label><input id="ojtr" name="ojtr" type="number" inputmode="numeric" min="0" value="0"></div>
+        <div><label for="ojmeal">Meal ¥ per shift</label><input id="ojmeal" name="ojmeal" type="number" inputmode="numeric" min="0" value="0"></div>
+        <div><label for="ojpd">Payday (next month)</label><input id="ojpd" name="ojpd" type="number" inputmode="numeric" min="1" max="28" value="25"></div>
+        <div><label for="ojbafter">Shift length that gets a break (min)</label><input id="ojbafter" name="ojbafter" type="number" inputmode="numeric" value="405"></div>
+        <div><label for="ojbmin">Unpaid break (min)</label><input id="ojbmin" name="ojbmin" type="number" inputmode="numeric" value="45"></div>
+      </div>
+      <p id="jerr" class="err" role="alert"></p>
+      <button class="block">Add job</button>
+    </form>
     <h2>Events backup</h2>
     <div class="row">
       <button id="exp" class="grow">Export</button>
@@ -373,8 +408,33 @@ function renderSettings() {
       breakAfterMin: num('bafter'), breakMin: num('bmin'), transport: num('tr'), meal: num('meal'), payday: num('pd') },
       { weeklyCapHours: num('cap'), limits: { main: num('lm'), secondary: num('ls') } });
   };
+  const jf = app.querySelector('#jf');
+  const setJobs = (list) => {
+    redrawSettingsOnce = true;
+    data.settings.set({ ...settings(), otherJobs: list });
+    if (data.mode === 'local') renderSettings();
+  };
+  jf.onsubmit = (e) => {
+    e.preventDefault();
+    const v = (n) => Number(jf[n].value);
+    const nums = ['ojrate', 'ojtr', 'ojmeal', 'ojpd', 'ojbafter', 'ojbmin'].map(v);
+    if (!jf.ojname.value.trim() || !(v('ojrate') > 0) || nums.some(x => !Number.isFinite(x) || x < 0) || v('ojpd') < 1 || v('ojpd') > 28) {
+      app.querySelector('#jerr').textContent = 'Give it a name and an hourly wage; no negatives; payday 1–28.';
+      return;
+    }
+    const o = { id: 'job-' + newId(), name: jf.ojname.value.trim(), rate: v('ojrate'), transport: v('ojtr'), meal: v('ojmeal'),
+      payday: v('ojpd'), breakAfterMin: v('ojbafter'), breakMin: v('ojbmin') };
+    setJobs([...s.otherJobs, ...cleanJobs([o])]);
+    toast('Job added');
+  };
+  app.querySelectorAll('[data-deljob]').forEach(b => b.onclick = () => {
+    const id = b.dataset.deljob, o = s.otherJobs.find(x => x.id === id);
+    const n = data.events.list().filter(x => x.job === id).length;
+    if (!confirm(`Remove ${o.name}?${n ? ` Its ${n} shift${n === 1 ? '' : 's'} will be paid as ${j.name} until you add the job back.` : ''}`)) return;
+    setJobs(s.otherJobs.filter(x => x.id !== id));
+  });
   app.querySelector('#exp').onclick = () => {
-    const blob = new Blob([JSON.stringify({ events: data.events.list() }, null, 1)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ events: data.events.list(), otherJobs: settings().otherJobs }, null, 1)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = `schedule-${todayTokyo()}.json`;
@@ -390,7 +450,14 @@ function renderSettings() {
       if (!Array.isArray(list)) throw new Error('No events in this file.');
       const ok = list.map(cleanEvent).filter(Boolean);
       if (!ok.length) throw new Error('No valid events in this file.');
-      if (!confirm(`Add ${ok.length} event${ok.length === 1 ? '' : 's'}${list.length > ok.length ? ` (${list.length - ok.length} invalid skipped)` : ''}?`)) return;
+      // A file can also bring the other jobs its shifts use (same id = replaced).
+      const jobs = cleanJobs(parsed?.otherJobs);
+      const jobNote = jobs.length ? ` and ${jobs.length} other job${jobs.length === 1 ? '' : 's'} (${jobs.map(o => o.name).join(', ')})` : '';
+      if (!confirm(`Add ${ok.length} event${ok.length === 1 ? '' : 's'}${jobNote}${list.length > ok.length ? ` (${list.length - ok.length} invalid skipped)` : ''}?`)) return;
+      if (jobs.length) {
+        const ids = new Set(jobs.map(o => o.id));
+        data.settings.set({ ...settings(), otherJobs: [...settings().otherJobs.filter(o => !ids.has(o.id)), ...jobs] });
+      }
       for (const e of ok) data.events.put(e);
       toast(`Imported ${ok.length}`);
     } catch (e) { toast(e.message || 'Could not read that file'); }

@@ -26,7 +26,7 @@ button.block, .btn.block { width: 100%; }
 button:disabled { opacity: .5; cursor: default; }
 button.link { border: none; background: none; color: var(--muted); min-height: 44px; padding: 8px; }
 button.danger { color: var(--bad); }
-input, textarea { font: inherit; width: 100%; padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+input, textarea, select { font: inherit; width: 100%; padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
 textarea { min-height: 96px; font-size: 22px; letter-spacing: 2px; }
 label { display: block; margin: 12px 0 6px; font-weight: 600; font-size: 14px; }
 

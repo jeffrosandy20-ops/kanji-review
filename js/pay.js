@@ -15,6 +15,7 @@ export const DEFAULT_SETTINGS = {
   },
   limits: { main: 1080000, secondary: 1100000 },
   weeklyCapHours: 28,
+  otherJobs: [],
 };
 
 export const toMin = (hhmm) => {
@@ -60,9 +61,27 @@ export function shiftPay(shift, job) {
   };
 }
 
-export function weekHours(shifts, job, date) {
-  const mon = mondayOf(date), sun = addDays(mon, 6);
-  const min = shifts.filter(s => s.date >= mon && s.date <= sun).reduce((t, s) => t + shiftPay(s, job).paidMin, 0);
+// Extra jobs paid one flat hourly rate (no 営業/仕込み split): settings.otherJobs.
+// A work shift belongs to job shift.job (an otherJobs id), or to the main job when unset.
+export function flatJob(o) {
+  return {
+    id: o.id, name: o.name, flat: true, businessStart: '00:00', businessEnd: '24:00',
+    rates: [{ from: '2000-01-01', business: o.rate, prep: o.rate }],
+    breakAfterMin: o.breakAfterMin, breakMin: o.breakMin, transport: o.transport, meal: o.meal, payday: o.payday,
+  };
+}
+export function jobFor(settings, id) {
+  const o = id && (settings.otherJobs || []).find(x => x.id === id);
+  return o ? flatJob(o) : settings.job;
+}
+// Functions below take either one job object or the whole settings (then each shift uses its own job).
+const isSettings = (x) => !!(x && x.job && typeof x.job === 'object' && x.limits);
+const resolver = (src) => isSettings(src) ? (s) => jobFor(src, s.job) : () => src;
+export const jobKey = (s) => s.job || 'main';
+
+export function weekHours(shifts, src, date) {
+  const mon = mondayOf(date), sun = addDays(mon, 6), jobOf = resolver(src);
+  const min = shifts.filter(s => s.date >= mon && s.date <= sun).reduce((t, s) => t + shiftPay(s, jobOf(s)).paidMin, 0);
   return min / 60;
 }
 
@@ -72,11 +91,15 @@ export function paydayFor(month, job) {
   return `${ny}-${String(nm).padStart(2, '0')}-${String(job.payday).padStart(2, '0')}`;
 }
 
-export function monthSummary(shifts, job, month) {
-  const sum = { shifts: 0, paidMin: 0, wage: 0, transport: 0, meal: 0, net: 0, payday: paydayFor(month, job) };
+// With settings: jobId limits it to one job ('main' or an otherJobs id); without, all jobs.
+export function monthSummary(shifts, src, month, jobId) {
+  const jobOf = resolver(src);
+  const payJob = isSettings(src) ? jobFor(src, jobId === 'main' ? null : jobId) : src;
+  const sum = { shifts: 0, paidMin: 0, wage: 0, transport: 0, meal: 0, net: 0, payday: paydayFor(month, payJob) };
   for (const s of shifts) {
     if (!s.date.startsWith(month + '-')) continue;
-    const p = shiftPay(s, job);
+    if (jobId && jobKey(s) !== jobId) continue;
+    const p = shiftPay(s, jobOf(s));
     sum.shifts++;
     sum.paidMin += p.paidMin; sum.wage += p.wage; sum.transport += p.transport; sum.meal += p.meal; sum.net += p.net;
   }
@@ -100,7 +123,7 @@ export function yearTracker(shifts, settings, year, today) {
   const byMonth = Object.fromEntries(months.map(m => [m, { wage: 0, count: 0 }]));
   for (const s of shifts) {
     if (s.date < first || s.date > last) continue;
-    const wage = shiftPay(s, job).wage;
+    const wage = shiftPay(s, jobFor(settings, s.job)).wage;
     const bm = byMonth[s.date.slice(0, 7)];
     bm.wage += wage; bm.count++;
     if (s.date <= today) earned += wage; else scheduled += wage;

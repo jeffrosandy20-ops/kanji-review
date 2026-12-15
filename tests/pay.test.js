@@ -119,3 +119,62 @@ test('no shifts → zero forecast, ok, full weekly budget', () => {
 test('hoursPerWeekLeft is 0 once the year range is over', () => {
   assert.equal(yearTracker([fiveH('2026-01-05')], settings, 2026, '2026-12-14').hoursPerWeekLeft, 0);
 });
+
+// ---- other (flat-rate) jobs ----
+import { jobFor, flatJob } from '../js/pay.js';
+import { withDefaults, cleanJobs } from '../js/data.js';
+import { cleanEvent, shiftsFrom } from '../js/events.js';
+
+const two = withDefaults({ otherJobs: [{ id: 'j2', name: 'Trial', rate: 1000, transport: 700, meal: 0, payday: 25 }] });
+
+test('flat job pays every minute at one rate, with the same break rule', () => {
+  const j = jobFor(two, 'j2');
+  assert.equal(j.flat, true);
+  const p = shiftPay({ date: '2026-09-19', start: '07:00', end: '15:00', ate: true }, j); // 8 h on site, 45 min break
+  assert.equal(p.prepMin, 0);
+  assert.equal(p.paidMin, 435);
+  assert.equal(p.wage, 7250);
+  assert.equal(p.transport, 700);
+  assert.equal(p.meal, 0);
+  assert.equal(p.net, 7950);
+});
+
+test('jobFor falls back to the main job for unknown or missing ids', () => {
+  assert.equal(jobFor(two, undefined), two.job);
+  assert.equal(jobFor(two, 'gone'), two.job);
+  assert.equal(jobFor(two, 'main'), two.job);
+});
+
+test('weekHours with settings adds hours from every job', () => {
+  const shifts = [{ date: '2026-09-18', start: '18:00', end: '20:00', ate: true }, { date: '2026-09-19', start: '07:00', end: '15:00', ate: true, job: 'j2' }];
+  assert.equal(weekHours(shifts, two, '2026-09-18'), 2 + 7.25);
+});
+
+test('monthSummary per job, and all jobs together', () => {
+  const shifts = [{ date: '2026-09-18', start: '18:00', end: '20:00', ate: true }, { date: '2026-09-19', start: '07:00', end: '15:00', ate: true, job: 'j2' }];
+  const main = monthSummary(shifts, two, '2026-09', 'main');
+  const other = monthSummary(shifts, two, '2026-09', 'j2');
+  const all = monthSummary(shifts, two, '2026-09');
+  assert.equal(main.shifts, 1);
+  assert.equal(other.shifts, 1);
+  assert.equal(other.wage, 7250);
+  assert.equal(all.net, main.net + other.net);
+});
+
+test('yearTracker counts other-job wages at their own rate', () => {
+  const t = yearTracker([{ date: '2026-09-19', start: '07:00', end: '15:00', ate: true, job: 'j2' }], two, 2026, '2026-12-14');
+  assert.equal(t.earned, 7250);
+});
+
+test('cleanJobs drops bad entries and fills defaults; cleanEvent keeps the job id', () => {
+  const c = cleanJobs([{ id: 'ok', name: ' A ', rate: 1100 }, { id: 'main', rate: 1 }, { id: 'x/y', rate: 1 }, { id: 'norate' }, null]);
+  assert.deepEqual(c, [{ id: 'ok', name: 'A', rate: 1100, transport: 0, meal: 0, breakAfterMin: 405, breakMin: 45, payday: 25 }]);
+  assert.deepEqual(cleanJobs('x'), []);
+  const e = cleanEvent({ id: 'a', type: 'work', date: '2026-09-19', start: '07:00', end: '15:00', job: 'j2' });
+  assert.equal(e.job, 'j2');
+  assert.equal(cleanEvent({ id: 'b', type: 'work', date: '2026-09-19', start: '07:00', end: '15:00', job: 'main' }).job, undefined);
+  assert.equal(cleanEvent({ id: 'c', type: 'class', title: 'X', date: '2026-09-19', start: '07:00', end: '15:00', job: 'j2' }).job, undefined);
+  assert.equal(shiftsFrom([e])[0].job, 'j2');
+  assert.deepEqual(withDefaults({}).otherJobs, []);
+  assert.equal(flatJob(c[0]).rates[0].prep, 1100);
+});

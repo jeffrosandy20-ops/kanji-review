@@ -24,7 +24,20 @@ export function withDefaults(s) {
   return {
     ...DEFAULT_SETTINGS, ...src, job,
     limits: { ...DEFAULT_SETTINGS.limits, ...(src.limits || {}) },
+    otherJobs: cleanJobs(src.otherJobs),
   };
+}
+
+// Extra flat-rate jobs: keep only well-formed ones.
+export function cleanJobs(list) {
+  if (!Array.isArray(list)) return [];
+  const n = (x, d) => (Number.isFinite(Number(x)) && Number(x) >= 0 ? Number(x) : d);
+  return list.filter(o => o && typeof o.id === 'string' && /^[\w-]{1,64}$/.test(o.id) && o.id !== 'main' && Number(o.rate) > 0)
+    .map(o => ({
+      id: o.id, name: String(o.name || 'Other job').trim() || 'Other job', rate: Number(o.rate),
+      transport: n(o.transport, 0), meal: n(o.meal, 0), breakAfterMin: n(o.breakAfterMin, 405), breakMin: n(o.breakMin, 45),
+      payday: Math.min(28, Math.max(1, Math.round(n(o.payday, 25)) || 25)),
+    }));
 }
 
 // Money plan settings + month records; fill anything missing from defaults.
