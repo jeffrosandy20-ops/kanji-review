@@ -83,6 +83,18 @@ function eventBlock(o, dayShifts = []) {
 }
 
 // ---------- week ----------
+// Tapping the week/month title opens the phone's date/month picker to jump there.
+function wireJump() {
+  const inp = app.querySelector('.jumper');
+  if (!inp) return;
+  inp.addEventListener('change', () => {
+    const v = inp.value;
+    if (inp.dataset.to === 'month' && /^\d{4}-\d{2}$/.test(v)) location.hash = `#schedule/month/${v}`;
+    if (inp.dataset.to === 'week' && DATE_RE.test(v)) location.hash = `#schedule/week/${v}`;
+  });
+  inp.addEventListener('click', () => { try { inp.showPicker(); } catch { /* the tap itself opens it */ } });
+}
+
 function renderWeek(date) {
   const today = todayTokyo();
   const mon = mondayOf(date && DATE_RE.test(date) ? date : today), sun = addDays(mon, 6);
@@ -93,7 +105,8 @@ function renderWeek(date) {
   app.innerHTML = `${nav('week')}
     <div class="row navrow">
       <a class="btn" href="#schedule/week/${addDays(mon, -7)}" aria-label="Previous week">‹</a>
-      <div class="grow center"><b>${Number(mon.slice(8))} ${MON[Number(mon.slice(5, 7)) - 1]} – ${Number(sun.slice(8))} ${MON[Number(sun.slice(5, 7)) - 1]}</b>
+      <div class="grow center"><label class="jump"><b>${Number(mon.slice(8))} ${MON[Number(mon.slice(5, 7)) - 1]} – ${Number(sun.slice(8))} ${MON[Number(sun.slice(5, 7)) - 1]} ▾</b>
+        <input type="date" class="jumper" data-to="week" value="${mon}" aria-label="Go to a date"></label>
         ${mon <= today && today <= sun ? '' : `<br><a href="#schedule/week/${today}" class="small">Back to today</a>`}</div>
       <a class="btn" href="#schedule/week/${addDays(mon, 7)}" aria-label="Next week">›</a>
     </div>
@@ -107,6 +120,7 @@ function renderWeek(date) {
         ${list.map(o => eventBlock(o, shifts)).join('') || '<div class="muted small empty">—</div>'}
       </section>`;
     }).join('')}`;
+  wireJump();
 }
 
 // ---------- month ----------
@@ -124,7 +138,9 @@ function renderMonth(month) {
   app.innerHTML = `${nav('month')}
     <div class="row navrow">
       <a class="btn" href="#schedule/month/${addMonths(m, -1)}" aria-label="Previous month">‹</a>
-      <div class="grow center"><b>${monthLabel(m)}</b></div>
+      <div class="grow center"><label class="jump"><b>${monthLabel(m)} ▾</b>
+        <input type="month" class="jumper" data-to="month" value="${m}" aria-label="Go to a month"></label>
+        ${m === today.slice(0, 7) ? '' : `<br><a href="#schedule/month/${today.slice(0, 7)}" class="small">Back to this month</a>`}</div>
       <a class="btn" href="#schedule/month/${addMonths(m, 1)}" aria-label="Next month">›</a>
     </div>
     <div class="grid7">${DOW.map(x => `<div class="dow">${x}</div>`).join('')}
@@ -138,6 +154,7 @@ function renderMonth(month) {
     ${jobIds.map(id => payCard(monthSummary(shifts, settings(), m, id), m, jobIds.length > 1 ? job(id).name : '')).join('')}
     ${slipCard(monthSummary(shifts, settings(), m, 'main'), m)}
     <p class="muted small"><i class="dot class"></i> class <i class="dot work"></i> work <i class="dot other"></i> other</p>`;
+  wireJump();
 }
 
 function payCard(sum, m, name) {
