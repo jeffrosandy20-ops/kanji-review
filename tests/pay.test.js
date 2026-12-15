@@ -178,3 +178,16 @@ test('cleanJobs drops bad entries and fills defaults; cleanEvent keeps the job i
   assert.deepEqual(withDefaults({}).otherJobs, []);
   assert.equal(flatJob(c[0]).rates[0].prep, 1100);
 });
+
+test('transport once per day per job; meals per shift', () => {
+  const lunch = { date: '2026-05-02', start: '11:30', end: '14:00', ate: true };
+  const dinner = { date: '2026-05-02', start: '18:00', end: '21:30', ate: true };
+  const other = { date: '2026-05-02', start: '07:00', end: '10:00', ate: true, job: 'j2' };
+  const list = [dinner, lunch, other];
+  const m = monthSummary(list, two, '2026-05', 'main');
+  assert.equal(m.transport, 460);
+  assert.equal(m.meal, 600);
+  assert.equal(monthSummary(list, two, '2026-05', 'j2').transport, 700);
+  const twin = { ...lunch };
+  assert.equal(monthSummary([lunch, twin], two, '2026-05').transport, 460);
+});

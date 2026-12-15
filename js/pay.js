@@ -91,6 +91,16 @@ export function paydayFor(month, job) {
   return `${ny}-${String(nm).padStart(2, '0')}-${String(job.payday).padStart(2, '0')}`;
 }
 
+// Transport is paid once per day per job: a later shift the same day (e.g. dinner after
+// lunch) gets none. Meals still count per shift.
+export function laterSameDay(s, shifts) {
+  return shifts.some(o => o !== s && o.date === s.date && jobKey(o) === jobKey(s) && (o.start < s.start || (o.start === s.start && shifts.indexOf(o) < shifts.indexOf(s))));
+}
+export function dayPay(s, shifts, job) {
+  const p = shiftPay(s, job);
+  return laterSameDay(s, shifts) ? { ...p, transport: 0, net: p.net - p.transport } : p;
+}
+
 // With settings: jobId limits it to one job ('main' or an otherJobs id); without, all jobs.
 export function monthSummary(shifts, src, month, jobId) {
   const jobOf = resolver(src);
@@ -99,7 +109,7 @@ export function monthSummary(shifts, src, month, jobId) {
   for (const s of shifts) {
     if (!s.date.startsWith(month + '-')) continue;
     if (jobId && jobKey(s) !== jobId) continue;
-    const p = shiftPay(s, jobOf(s));
+    const p = dayPay(s, shifts, jobOf(s));
     sum.shifts++;
     sum.paidMin += p.paidMin; sum.wage += p.wage; sum.transport += p.transport; sum.meal += p.meal; sum.net += p.net;
   }

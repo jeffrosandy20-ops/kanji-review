@@ -3,7 +3,7 @@
 //  #schedule/new/<date>      add event                #schedule/edit/<id>/<date> edit event (date = tapped occurrence)
 //  #schedule/money[/<year>]  yearly income tracker    #schedule/settings         pay settings + import/export
 import { PERIODS, validateEvent, expandEvents, shiftsFrom, newId, cleanEvent, parseTime } from './events.js';
-import { shiftPay, weekHours, monthSummary, yearTracker, rateFor, addDays, mondayOf, parseDate, toMin, jobFor, jobKey } from './pay.js';
+import { shiftPay, weekHours, monthSummary, yearTracker, rateFor, addDays, mondayOf, parseDate, toMin, jobFor, jobKey, dayPay } from './pay.js';
 import { cleanJobs } from './data.js';
 
 const app = document.getElementById('app');
@@ -72,8 +72,9 @@ function capBar(hours) {
     <div class="meter"><div class="${cls}" style="width:${pct}%"></div></div></div>`;
 }
 
-function eventBlock(o) {
-  const pay = o.type === 'work' ? shiftPay({ ...o, ate: o.ate !== false }, job(o.job)) : null;
+function eventBlock(o, dayShifts = []) {
+  const me = o.type === 'work' ? dayShifts.find(s => s.date === o.date && s.start === o.start && s.end === o.end && jobKey(s) === jobKey(o)) : null;
+  const pay = o.type === 'work' ? (me ? dayPay(me, dayShifts, job(o.job)) : shiftPay({ ...o, ate: o.ate !== false }, job(o.job))) : null;
   const title = o.type === 'work' ? (o.title || job(o.job).name) : o.title;
   return `<a class="ev ${esc(o.type)}" href="#schedule/edit/${esc(o.id)}/${esc(o.date)}">
     <span class="ev-time">${esc(o.start)}–${esc(o.end)}</span>
@@ -87,7 +88,7 @@ function renderWeek(date) {
   const mon = mondayOf(date && DATE_RE.test(date) ? date : today), sun = addDays(mon, 6);
   const occ = occurrences(mon, sun);
   const shifts = shiftsFrom(occ);
-  const weekPay = shifts.reduce((t, s) => t + shiftPay(s, job(s.job)).net, 0);
+  const weekPay = shifts.reduce((t, s) => t + dayPay(s, shifts, job(s.job)).net, 0);
   const days = Array.from({ length: 7 }, (_, i) => addDays(mon, i));
   app.innerHTML = `${nav('week')}
     <div class="row navrow">
@@ -103,7 +104,7 @@ function renderWeek(date) {
       return `<section class="day ${d === today ? 'today' : ''}">
         <div class="row day-head"><span class="grow">${dayLabel(d)}</span>
           <a class="btn add" href="#schedule/new/${d}" aria-label="Add on ${dayLabel(d)}">+</a></div>
-        ${list.map(eventBlock).join('') || '<div class="muted small empty">—</div>'}
+        ${list.map(o => eventBlock(o, shifts)).join('') || '<div class="muted small empty">—</div>'}
       </section>`;
     }).join('')}`;
 }
@@ -221,16 +222,17 @@ function renderForm(id, date) {
     app.querySelector('.repeat-until').classList.toggle('hidden', !f.repeat.checked);
     const pv = app.querySelector('#preview');
     if (cur.type === 'work' && !validateEvent({ ...cur, repeatUntil: undefined })) {
-      const p = shiftPay({ ...cur, ate: cur.ate !== false }, j);
       // Weekly hours with this shift (replacing its old version if editing).
       const mon = mondayOf(cur.date), sun = addDays(mon, 6);
       const others = shiftsFrom(expandEvents(data.events.list().filter(e => e.id !== ev.id), mon, sun));
+      const meShift = { ...shiftsFrom([cur])[0] };
+      const p = dayPay(meShift, [...others, meShift], j);
       const wk = weekHours([...others, { ...cur, ate: true }], settings(), cur.date);
       const cap = settings().weeklyCapHours;
       const r = rateFor(j, cur.date);
       pv.innerHTML = `<div><b>${hm(p.paidMin)}</b> paid${p.breakMin ? ` <span class="muted">(${p.breakMin} min break unpaid)</span>` : ''}</div>
         <div class="muted small">${j.flat ? `${hm(p.paidMin)} × ${yen(r.business)}` : `${p.prepMin ? `仕込み ${hm(p.prepMin)} × ${yen(r.prep)}` : ''}${p.prepMin && p.businessMin ? ' + ' : ''}${p.businessMin ? `営業 ${hm(p.businessMin)} × ${yen(r.business)}` : ''}`}</div>
-        <div>${yen(p.wage)} + ${yen(p.transport)} transport${p.meal ? ` − ${yen(p.meal)} meal` : ''} = <b>${yen(p.net)}</b></div>
+        <div>${yen(p.wage)}${p.transport ? ` + ${yen(p.transport)} transport` : j.transport ? ' <span class="muted">(transport counted on the earlier shift)</span>' : ''}${p.meal ? ` − ${yen(p.meal)} meal` : ''} = <b>${yen(p.net)}</b></div>
         <div class="${wk > cap ? 'err' : 'muted'} small">That week: ${Math.round(wk * 10) / 10} / ${cap} h${wk > cap ? ' — over the limit!' : ''}</div>`;
     } else pv.innerHTML = '';
   };
