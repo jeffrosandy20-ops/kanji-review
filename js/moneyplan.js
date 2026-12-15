@@ -53,7 +53,7 @@ function estimates(from, until) {
   const allowance = rate ? money().allowanceIdr * rate.jpyPerIdr : null;
   for (let m = from; m <= until; m = nextMonth(m)) {
     const slip = s.slips?.[workMonthFor(m)];
-    out[m] = { pay: slip ? slip.net + monthSummary(shifts.filter(x => x.job), s, workMonthFor(m)).net : monthSummary(shifts, s, workMonthFor(m)).net, allowance };
+    out[m] = { pay: slip ? slip.net + monthSummary(shifts.filter(x => x.job), s, workMonthFor(m)).net : monthSummary(shifts, s, workMonthFor(m)).net, allowance, paySlip: !!slip };
   }
   return out;
 }
@@ -104,10 +104,10 @@ function renderPlan(monthParam) {
     <section class="card">
       <h2>Income</h2>
       <div class="inc">
-        <div><b>Work pay</b> ${tag(p.payIsEstimate)}<div class="muted small">Paid ${payday} for ${workM} work · counts ${k(floorK(p.payYen))}</div></div>
+        <div><b>Work pay</b> ${p.payFromSlip ? '<span class="tag act">from payslip</span>' : tag(p.payIsEstimate)}<div class="muted small">Paid ${payday} for ${workM} work · counts ${k(floorK(p.payYen))}</div></div>
         <div class="right">${yen(p.payYen)}</div>
       </div>
-      ${p.confirmed ? '' : `<label class="small muted" for="payActual">Actual work pay (from your bank / payslip)</label>${field('payActual', rec.payActual, 'leave empty to use the estimate')}`}
+      ${p.confirmed ? '' : `<label class="small muted" for="payActual">Actual work pay (from your bank / payslip)</label>${field('payActual', rec.payActual, p.payFromSlip ? 'leave empty to use the payslip' : 'leave empty to use the estimate')}`}
       <div class="inc">
         <div><b>Allowance</b> ${tag(p.allowanceIsEstimate)}<div class="muted small">Rp ${m0.allowanceIdr.toLocaleString('en-US')}${rate && p.allowanceIsEstimate ? ` · ¥1 = Rp ${(1 / rate.jpyPerIdr).toFixed(1)}` : ''} · counts ${k(floorK(p.allowanceYen))}</div></div>
         <div class="right">${allowanceMissing ? '—' : yen(p.allowanceYen)}</div>

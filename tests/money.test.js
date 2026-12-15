@@ -140,3 +140,14 @@ test('spending saved fun money lowers fun savings, never below 0', () => {
   assert.equal(p.after.fun, 3000);
   assert.equal(planMonth(base({ funUsed: 99999, balances: { emergency: 0, buffer: 0, nisa: 0, fun: 5000 } })).after.fun, 0);
 });
+
+test('a payslip in the estimates counts as actual pay', () => {
+  const m = { ...withMoneyDefaults(null), start: { month: '2027-01', emergency: 0, buffer: 0, nisa: 0, fun: 0 } };
+  const c = planChain(m, {}, { '2027-01': { pay: 50000, allowance: 60000, paySlip: true }, '2027-02': { pay: 40000, allowance: 60000 } }, '2027-02');
+  assert.equal(c['2027-01'].payIsEstimate, false);
+  assert.equal(c['2027-01'].payFromSlip, true);
+  assert.equal(c['2027-02'].payIsEstimate, true);
+  const typed = planChain(m, { '2027-01': { payActual: 45000 } }, { '2027-01': { pay: 50000, allowance: 60000, paySlip: true } }, '2027-01');
+  assert.equal(typed['2027-01'].payYen, 45000); // a number typed in the money plan still wins
+  assert.equal(typed['2027-01'].payFromSlip, false);
+});

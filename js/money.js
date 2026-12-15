@@ -92,7 +92,7 @@ export const prevMonth = (m) => {
 };
 
 // Plans from the start month up to `until`, each month starting from the previous month's balances.
-// estimates: {'YYYY-MM': {pay, allowance}} used when no actual number was entered.
+// estimates: {'YYYY-MM': {pay, allowance, paySlip?}} used when no actual number was entered.
 export function planChain(money, months, estimates, until) {
   const out = {};
   if (!money.start || !/^\d{4}-\d{2}$/.test(money.start.month) || until < money.start.month) return out;
@@ -105,10 +105,13 @@ export function planChain(money, months, estimates, until) {
     const est = estimates[m] || {};
     const pick = (used, actual, estimate) => (rec.confirmed && Number.isFinite(used) ? [used, false]
       : Number.isFinite(actual) ? [actual, false] : [Number(estimate) || 0, true]);
-    const [payYen, payIsEstimate] = pick(rec.payUsed, rec.payActual, est.pay);
+    // A typed-in payslip counts as an actual number, not an estimate.
+    const [payYen, payIsEstimate0] = pick(rec.payUsed, rec.payActual, est.pay);
+    const payFromSlip = payIsEstimate0 && !!est.paySlip;
+    const payIsEstimate = payIsEstimate0 && !payFromSlip;
     const [allowanceYen, allowanceIsEstimate] = pick(rec.allowanceUsed, rec.allowanceActual, est.allowance);
     const plan = planMonth({ payYen, allowanceYen, foodLeft: rec.foodLeft, utilLeft: rec.utilLeft, funLeft: rec.funLeft, funUsed: rec.funUsed, balances: bal, settings: money });
-    out[m] = { ...plan, month: m, payYen, allowanceYen, payIsEstimate, allowanceIsEstimate, confirmed: !!rec.confirmed, balancesBefore: bal };
+    out[m] = { ...plan, month: m, payYen, allowanceYen, payIsEstimate, payFromSlip, allowanceIsEstimate, confirmed: !!rec.confirmed, balancesBefore: bal };
     bal = plan.after;
   }
   return out;
