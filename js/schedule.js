@@ -452,17 +452,31 @@ function renderSettings() {
       if (!ok.length) throw new Error('No valid events in this file.');
       // A file can also bring the other jobs its shifts use (same id = replaced).
       const jobs = cleanJobs(parsed?.otherJobs);
+      // …and main-job wage rates (same "from" date = replaced).
+      const newRates = cleanRates(parsed?.rates);
       const jobNote = jobs.length ? ` and ${jobs.length} other job${jobs.length === 1 ? '' : 's'} (${jobs.map(o => o.name).join(', ')})` : '';
-      if (!confirm(`Add ${ok.length} event${ok.length === 1 ? '' : 's'}${jobNote}${list.length > ok.length ? ` (${list.length - ok.length} invalid skipped)` : ''}?`)) return;
-      if (jobs.length) {
-        const ids = new Set(jobs.map(o => o.id));
-        data.settings.set({ ...settings(), otherJobs: [...settings().otherJobs.filter(o => !ids.has(o.id)), ...jobs] });
+      const rateNote = newRates.length ? `\n\nWage rates: ${newRates.map(r => `from ${r.from === '2000-01-01' ? 'start' : r.from} 営業 ¥${r.business} / 仕込み ¥${r.prep}`).join('; ')}` : '';
+      if (!confirm(`Add ${ok.length} event${ok.length === 1 ? '' : 's'}${jobNote}${list.length > ok.length ? ` (${list.length - ok.length} invalid skipped)` : ''}?${rateNote}`)) return;
+      if (jobs.length || newRates.length) {
+        const cur = settings(), ids = new Set(jobs.map(o => o.id)), froms = new Set(newRates.map(r => r.from));
+        data.settings.set({
+          ...cur,
+          otherJobs: [...cur.otherJobs.filter(o => !ids.has(o.id)), ...jobs],
+          job: { ...cur.job, rates: [...cur.job.rates.filter(r => !froms.has(r.from)), ...newRates] },
+        });
       }
       for (const e of ok) data.events.put(e);
       toast(`Imported ${ok.length}`);
     } catch (e) { toast(e.message || 'Could not read that file'); }
     file.value = '';
   };
+}
+
+// Wage rates from an import file: valid date and two positive numbers only.
+export function cleanRates(list) {
+  if (!Array.isArray(list)) return [];
+  return list.filter(r => r && typeof r.from === 'string' && DATE_RE.test(r.from) && Number(r.business) > 0 && Number(r.prep) > 0)
+    .map(r => ({ from: r.from, business: Number(r.business), prep: Number(r.prep) }));
 }
 
 let toastTimer;
