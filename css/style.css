@@ -156,6 +156,7 @@ table.split input.pct { width: 52px; padding: 8px 4px; text-align: center; }
 table.split th { font-size: 12px; font-weight: 600; text-align: center; }
 table.slip td:nth-child(n+2) { white-space: nowrap; }
 /* Tap the week/month title to pick a date: the real picker input sits invisibly on top. */
-.jump { position: relative; display: inline-block; padding: 6px 10px; border-radius: 10px; cursor: pointer; margin: 0; }
+.jump { position: relative; display: inline-block; padding: 8px 14px; border-radius: 12px; cursor: pointer; margin: 0; border: 1px solid var(--line); background: var(--card); }
+.jump:hover { border-color: var(--ink); }
 .jump:active { background: var(--card); }
 .jump .jumper { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; padding: 0; border: 0; cursor: pointer; }
