@@ -5,5 +5,5 @@
   "display": "browser",
   "background_color": "#faf7f2",
   "theme_color": "#b33a3a",
-  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+  "icons": [{ "src": "tools-icon.svg", "sizes": "any", "type": "image/svg+xml" }]
 }
