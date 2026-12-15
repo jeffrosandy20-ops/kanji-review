@@ -177,7 +177,11 @@ function payCard(sum, m, name) {
 function slipCard(sum, m) {
   const slip = settings().slips[m];
   if (!slip) {
-    return sum.shifts ? `<p><a class="btn block" href="#schedule/slip/${m}">Enter the payslip for ${monthLabel(m)}</a></p>` : '';
+    if (!sum.shifts) return '';
+    const paid = `${dayLabel(sum.payday)} ${sum.payday.slice(0, 4)}`;
+    // The slip for this month's work only exists from its payday on.
+    if (todayTokyo() < sum.payday) return `<p class="muted small">The payslip for ${monthLabel(m)} work comes on ${paid}. Enter it here then.</p>`;
+    return `<p><a class="btn block" href="#schedule/slip/${m}">Enter the payslip for ${monthLabel(m)} work (paid ${paid})</a></p>`;
   }
   const t = slipTotals(slip);
   const r = rateFor(job(), `${m}-15`);
