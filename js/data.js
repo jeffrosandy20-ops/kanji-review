@@ -1,13 +1,14 @@
 // One data API over two backends:
 //  - cloud: Firebase (Google sign-in + Firestore, offline cache, live sync)
 //  - local: this device's localStorage (used until Firebase is configured)
-// API: {mode, signIn(), signOut(), onUser(cb), onError(cb), kanji, events, settings}
+// API: {mode, signIn(), signOut(), onUser(cb), onError(cb), kanji, events, settings, money, jp}
 // where kanji/settings = {get(), set(v), onChange(cb)} and events = {list(), put(ev), remove(id), onChange(cb)}.
 import { loadState, saveState, emptyState, STORAGE_KEY } from './store.js';
 import { chapterDocs, stateFromChapterDocs, diffDocs, mergeKanji, scheduleUploads } from './cloud.js';
 import { cleanEvent } from './events.js';
 import { DEFAULT_SETTINGS } from './pay.js';
 import { DEFAULT_MONEY } from './money.js';
+import { cleanJp, jpDocs, jpFromDocs } from './jp/progress.js';
 
 const SDK = 'https://www.gstatic.com/firebasejs/13.5.0';
 
@@ -87,8 +88,9 @@ function readJSON(key, fallback) {
 }
 
 function createLocal() {
-  const ev = { user: emitter(), kanji: emitter(), events: emitter(), settings: emitter(), money: emitter(), error: emitter() };
+  const ev = { user: emitter(), kanji: emitter(), events: emitter(), settings: emitter(), money: emitter(), jp: emitter(), error: emitter() };
   let kanji = loadState(localStorage);
+  let jp = cleanJp(readJSON('hub.jp', null));
   let events = readJSON('hub.events', []);
   if (!Array.isArray(events)) events = [];
   let settings = withDefaults(readJSON('hub.settings', null));
@@ -99,6 +101,7 @@ function createLocal() {
     if (e.key === 'hub.events') { events = readJSON('hub.events', []); ev.events.emit(events); }
     if (e.key === 'hub.settings') { settings = withDefaults(readJSON('hub.settings', null)); ev.settings.emit(settings); }
     if (e.key === 'hub.money') { money = withMoneyDefaults(readJSON('hub.money', null)); ev.money.emit(money); }
+    if (e.key === 'hub.jp') { jp = cleanJp(readJSON('hub.jp', null)); ev.jp.emit(jp); }
   });
   return {
     mode: 'local',
@@ -127,14 +130,20 @@ function createLocal() {
       set: (m) => { money = withMoneyDefaults(m); save('hub.money', money); ev.money.emit(money); },
       onChange: ev.money.on,
     },
+    jp: {
+      get: () => jp,
+      set: (s) => { jp = cleanJp(s); save('hub.jp', jp); ev.jp.emit(jp); },
+      onChange: ev.jp.on,
+    },
   };
 }
 
 function createCloud(config) {
-  const ev = { user: emitter(), kanji: emitter(), events: emitter(), settings: emitter(), money: emitter(), error: emitter() };
+  const ev = { user: emitter(), kanji: emitter(), events: emitter(), settings: emitter(), money: emitter(), jp: emitter(), error: emitter() };
+  let jp = cleanJp(null), jpDocsNow = {};
   let fb = null, uid = null, unsubs = [];
   let kanji = emptyState(), kanjiDocs = {}, events = [], settings = withDefaults(null), money = withMoneyDefaults(null);
-  let ready = { kanji: false, events: false, settings: false, money: false };
+  let ready = { kanji: false, events: false, settings: false, money: false, jp: false };
 
   const load = (async () => {
     const [appMod, authMod, fsMod] = await Promise.all([
@@ -157,14 +166,14 @@ function createCloud(config) {
       unsubs.forEach(u => u()); unsubs = [];
       uid = user ? user.uid : null;
       if (user) ev.user.emit({ uid: user.uid, pending: true });
-      ready = { kanji: false, events: false, settings: false, money: false };
+      ready = { kanji: false, events: false, settings: false, money: false, jp: false };
       if (!user) { ev.user.emit(null); return; }
       subscribe(user);
     });
   })().catch((e) => ev.error.emit('Could not load sign-in. Check your connection and reload. (' + (e.message || e) + ')'));
 
   const col = (name) => fb.collection(fb.db, 'users', uid, name);
-  const allReady = () => ready.kanji && ready.events && ready.settings && ready.money;
+  const allReady = () => ready.kanji && ready.events && ready.settings && ready.money && ready.jp;
   const fail = (e) => ev.error.emit(e?.code === 'permission-denied' ? 'not-allowed'
     : !allReady() ? 'load-failed' : (e?.message || String(e)));
   const maybeReady = (user) => {
@@ -231,6 +240,31 @@ function createCloud(config) {
       ev.money.emit(money);
       if (!ready.money) { ready.money = true; maybeReady(user); }
     }, fail));
+    let jpMigrated = false;
+    unsubs.push(fb.onSnapshot(col('jp'), (snap) => {
+      const docs = {};
+      snap.forEach(d => { docs[d.id] = d.data(); });
+      jpDocsNow = docs;
+      jp = jpFromDocs(docs);
+      // Japanese progress saved on this device before sign-in: upload it if the account has none.
+      if (!jpMigrated && !snap.metadata.fromCache) {
+        jpMigrated = true;
+        const local = readJSON('hub.jp', null);
+        if (local && snap.empty) writeJp(cleanJp(local)).then(() => localStorage.removeItem('hub.jp')).catch(fail);
+        else if (local) localStorage.removeItem('hub.jp');
+      }
+      ev.jp.emit(jp);
+      if (!ready.jp) { ready.jp = true; maybeReady(user); }
+    }, fail));
+  }
+
+  function writeJp(next) {
+    const nextDocs = jpDocs(next);
+    const { upserts } = diffDocs(jpDocsNow, nextDocs);
+    jp = next; jpDocsNow = nextDocs;
+    const batch = fb.writeBatch(fb.db);
+    for (const [id, d] of Object.entries(upserts)) batch.set(fb.doc(col('jp'), id), JSON.parse(JSON.stringify(d)));
+    return batch.commit();
   }
 
   function writeKanji(next) {
@@ -280,6 +314,7 @@ function createCloud(config) {
       set: (m) => { fb.setDoc(fb.doc(fb.db, 'users', uid, 'money', 'main'), JSON.parse(JSON.stringify(withMoneyDefaults(m)))).catch(fail); },
       onChange: ev.money.on,
     },
+    jp: { get: () => jp, set: (s) => { writeJp(cleanJp(s)).catch(fail); ev.jp.emit(jp); }, onChange: ev.jp.on },
   };
 }
 
