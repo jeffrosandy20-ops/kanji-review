@@ -81,3 +81,19 @@ export function studyEvents(fromDate, untilDate) {
     return { id: `jp-study-${name}`, type: 'other', title: 'Japanese study', date, start: STUDY_START, end: STUDY_END, repeatUntil: untilDate };
   });
 }
+
+// Order of new kanji & words: each kanji (N5 first), then that level's words
+// written with it, then the level's other words; items already in `cards` skipped.
+export function newQueue(kanjiList, words, cards) {
+  const out = [], seen = new Set(Object.keys(cards || {}));
+  const add = (item) => { if (!seen.has(item.id)) { seen.add(item.id); out.push(item); } };
+  for (const level of [5, 4, 3, 2]) {
+    const lw = words.filter(x => x.level === level).map(x => ({ ...x, id: `w:${x.w}|${x.r}` }));
+    for (const k of kanjiList.filter(x => x.level === level)) {
+      add({ ...k, id: `k:${k.k}` });
+      for (const x of lw) if (x.w.includes(k.k)) add(x);
+    }
+    lw.forEach(add);
+  }
+  return out;
+}

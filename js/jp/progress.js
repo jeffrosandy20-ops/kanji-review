@@ -29,6 +29,7 @@ export function cleanJp(raw) {
     const day = {};
     if (Number.isFinite(v.ms) && v.ms > 0) day.ms = v.ms;
     if (v.cleared === true) day.cleared = true;
+    for (const k of ['nv', 'ng']) if (Number.isInteger(v[k]) && v[k] > 0) day[k] = v[k];
     if (Object.keys(day).length) s.log[d] = day;
   }
   const st = isObj(raw.settings) ? raw.settings : {};
@@ -70,6 +71,14 @@ export function markCleared(s, date) {
   return n;
 }
 
+// Count one new item introduced today: kind 'nv' (kanji & words) or 'ng' (grammar).
+export function countNew(s, date, kind) {
+  const n = clone(s);
+  const day = n.log[date] || {};
+  n.log[date] = { ...day, [kind]: (day[kind] || 0) + 1 };
+  return n;
+}
+
 export const dueIds = (s, now) => Object.entries(s.cards)
   .filter(([, c]) => c.due <= now).sort((a, b) => a[1].due - b[1].due).map(([id]) => id);
 
@@ -101,10 +110,16 @@ export function addSession(s, { date, from, to, min }) {
   return n;
 }
 
-// One Firestore doc per card kind plus a meta doc (all well under 1 MB).
+// Firestore docs: kanji, grammar and reading cards one doc each; the ~5,000 word
+// cards in 16 buckets so a save only rewrites a small doc. Plus a meta doc.
+const W_BUCKETS = 16;
+const bucket = (id) => { let h = 0; for (const ch of id) h = (h * 31 + ch.codePointAt(0)) >>> 0; return h % W_BUCKETS; };
+const docIdFor = (id) => (id[0] === 'w' ? `cards-w${bucket(id)}` : `cards-${id[0]}`);
+
 export function jpDocs(s) {
-  const docs = { 'cards-k': {}, 'cards-w': {}, 'cards-g': {}, 'cards-r': {} };
-  for (const [id, c] of Object.entries(s.cards)) docs[`cards-${id[0]}`][id] = c;
+  const docs = { 'cards-k': {}, 'cards-g': {}, 'cards-r': {} };
+  for (let i = 0; i < W_BUCKETS; i++) docs[`cards-w${i}`] = {};
+  for (const [id, c] of Object.entries(s.cards)) docs[docIdFor(id)][id] = c;
   const out = {};
   for (const [k, v] of Object.entries(docs)) out[k] = { cards: v };
   out.meta = { log: s.log, settings: s.settings, sessions: s.sessions, readWords: s.readWords };
@@ -114,6 +129,6 @@ export function jpDocs(s) {
 export function jpFromDocs(docs) {
   const d = isObj(docs) ? docs : {};
   const cards = {};
-  for (const k of ['k', 'w', 'g', 'r']) Object.assign(cards, isObj(d[`cards-${k}`]?.cards) ? d[`cards-${k}`].cards : {});
+  for (const [k, v] of Object.entries(d)) if (k.startsWith('cards-') && isObj(v?.cards)) Object.assign(cards, v.cards);
   return cleanJp({ ...(isObj(d.meta) ? d.meta : {}), cards });
 }

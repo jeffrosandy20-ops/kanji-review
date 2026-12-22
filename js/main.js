@@ -1,4 +1,4 @@
-// Entry point: sign-in gate → start screen (#hub) → tools (#kanji…, #schedule…, #money…).
+// Entry point: sign-in gate → start screen (#hub) → tools (#jp…, #kanji…, #schedule…, #money…).
 import { createData } from './data.js';
 import { FIREBASE_CONFIG } from './firebase-config.js';
 import { mountKanji, routeKanji } from './app.js';
@@ -7,7 +7,7 @@ const app = document.getElementById('app');
 const brand = document.querySelector('.brand');
 const menuBtn = document.querySelector('.menu-btn');
 const data = createData(FIREBASE_CONFIG);
-let user = null, kanjiMounted = false, schedule = null, moneyTool = null;
+let user = null, kanjiMounted = false, schedule = null, moneyTool = null, jpTool = null;
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -23,10 +23,10 @@ function toast(msg) {
 
 function setBrand(tool) {
   brand.innerHTML = tool === 'kanji' ? '<span class="jp">漢字</span> Review'
-    : tool === 'schedule' ? 'Schedule' : tool === 'money' ? 'Money plan' : 'My Tools';
+    : tool === 'jp' ? 'Japanese' : tool === 'schedule' ? 'Schedule' : tool === 'money' ? 'Money plan' : 'My Tools';
   brand.setAttribute('href', '#hub');
   // Inside a tool, show a clear way back to the start screen.
-  menuBtn.classList.toggle('hidden', !['kanji', 'schedule', 'money'].includes(tool) || !user);
+  menuBtn.classList.toggle('hidden', !['kanji', 'jp', 'schedule', 'money'].includes(tool) || !user);
 }
 
 function signInScreen() {
@@ -61,7 +61,7 @@ function hub() {
   app.innerHTML = `
     <h1>Hi${user.name && data.mode === 'cloud' ? `, ${esc(user.name.split(' ')[0])}` : ''}</h1>
     <div class="tiles">
-      <a class="tile" href="#kanji"><span class="tile-icon jp">漢字</span><span>Kanji</span></a>
+      <a class="tile" href="#jp"><span class="tile-icon jp">日本語</span><span>Japanese</span></a>
       <a class="tile" href="#schedule"><span class="tile-icon">📅</span><span>Schedule</span></a>
       <a class="tile" href="#money"><span class="tile-icon">💴</span><span>Money plan</span></a>
     </div>
@@ -80,7 +80,11 @@ async function route() {
   window.scrollTo(0, 0);
   const tool = parts[0];
   setBrand(tool);
-  if (tool === 'kanji') {
+  if (tool !== 'jp') jpTool?.leaveJp();
+  if (tool === 'jp') {
+    if (!jpTool) { jpTool = await import('./jp/ui.js'); jpTool.mountJp(data); }
+    jpTool.routeJp(parts.slice(1));
+  } else if (tool === 'kanji') {
     if (!kanjiMounted) { mountKanji(data); kanjiMounted = true; }
     routeKanji(parts.slice(1));
   } else if (tool === 'schedule') {

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyJp, cleanJp, answerNew, answerReview, logTime, markCleared, dueIds, readableCount, addReadWord, addSession, jpDocs, jpFromDocs } from '../js/jp/progress.js';
+import { emptyJp, cleanJp, answerNew, answerReview, logTime, markCleared, countNew, dueIds, readableCount, addReadWord, addSession, jpDocs, jpFromDocs } from '../js/jp/progress.js';
 
 const MIN = 60e3, DAY = 864e5;
 
@@ -69,6 +69,16 @@ test('docs round-trip', () => {
   s = addReadWord(s, { w: '箒', r: 'ほうき', m: 'broom', page: 12 }, 5);
   s = addSession(logTime(s, '2030-01-07', 5), { date: '2030-01-07', from: 1, to: 9, min: 20 });
   const docs = jpDocs(s);
-  assert.deepEqual(Object.keys(docs).sort(), ['cards-g', 'cards-k', 'cards-r', 'cards-w', 'meta']);
+  const wDocs = Array.from({ length: 16 }, (_, i) => `cards-w${i}`);
+  assert.deepEqual(Object.keys(docs).sort(), ['cards-g', 'cards-k', 'cards-r', ...wDocs, 'meta'].sort());
+  assert.equal(Object.values(docs).filter(d => d.cards && d.cards['w:山|やま']).length, 1);
   assert.deepEqual(jpFromDocs(docs), s);
+});
+
+test('new items introduced today are counted per kind and survive cleaning', () => {
+  let s = countNew(emptyJp(), '2030-01-07', 'nv');
+  s = countNew(s, '2030-01-07', 'nv');
+  s = countNew(s, '2030-01-07', 'ng');
+  assert.deepEqual(s.log['2030-01-07'], { nv: 2, ng: 1 });
+  assert.deepEqual(cleanJp(s).log['2030-01-07'], { nv: 2, ng: 1 });
 });

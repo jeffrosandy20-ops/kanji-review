@@ -90,3 +90,16 @@ test('studyEvents: four weekly blocks that pass event validation', () => {
     assert.deepEqual([e.type, e.title, e.start, e.end, e.repeatUntil], ['other', 'Japanese study', '09:00', '10:30', '2030-06-30']);
   }
 });
+
+import { newQueue } from '../js/jp/plan.js';
+test('new items: each kanji, then its words, then the rest of the level, then the next level', () => {
+  const kanji = [{ k: '日', level: 5 }, { k: '山', level: 5 }, { k: '資', level: 4 }];
+  const words = [
+    { w: 'ねこ', r: 'ねこ', level: 5 }, { w: '山', r: 'やま', level: 5 }, { w: '日本', r: 'にほん', level: 5 },
+    { w: '毎日', r: 'まいにち', level: 5 }, { w: '資料', r: 'しりょう', level: 4 },
+  ];
+  assert.deepEqual(newQueue(kanji, words, {}).map(x => x.id),
+    ['k:日', 'w:日本|にほん', 'w:毎日|まいにち', 'k:山', 'w:山|やま', 'w:ねこ|ねこ', 'k:資', 'w:資料|しりょう']);
+  assert.deepEqual(newQueue(kanji, words, { 'k:日': {}, 'w:山|やま': {} }).map(x => x.id),
+    ['w:日本|にほん', 'w:毎日|まいにち', 'k:山', 'w:ねこ|ねこ', 'k:資', 'w:資料|しりょう']);
+});
