@@ -8,6 +8,7 @@ export const isWeekday = (d) => DAY_WEIGHT[dow(d)] === 1;
 export const STUDY_START = '09:00', STUDY_END = '10:30';
 export const REVIEW_CAP = 250;
 export const FINISH_BEFORE_DAYS = 42;
+export const MAX_NEW_VOCAB = 80, MAX_NEW_GRAMMAR = 6; // a catch-up day can be bigger, never absurd
 
 // Study days from `from` (inclusive) to `to` (exclusive).
 export function studyDaysBetween(from, to) {
@@ -18,12 +19,14 @@ export function studyDaysBetween(from, to) {
 
 // New items for today, spread so new material ends 6 weeks before the test,
 // slowed down when reviews pile up past REVIEW_CAP.
+// After the test date: nothing new (passed: true) until a new date is set.
 export function dailyPlan({ remainingVocab, remainingGrammar, dueNow, today, target }) {
   const endNew = addDays(target, -FINISH_BEFORE_DAYS);
+  const passed = today >= target;
   const days = Math.max(1, endNew > today ? studyDaysBetween(today, endNew) : studyDaysBetween(today, target));
-  const factor = dueNow > REVIEW_CAP ? Math.max(0, 1 - (dueNow - REVIEW_CAP) / REVIEW_CAP) : 1;
-  const per = (n) => Math.floor(Math.ceil(Math.max(0, n) / days) * factor);
-  return { vocabNew: per(remainingVocab), grammarNew: per(remainingGrammar), endNew, days };
+  const factor = passed ? 0 : dueNow > REVIEW_CAP ? Math.max(0, 1 - (dueNow - REVIEW_CAP) / REVIEW_CAP) : 1;
+  const per = (n, cap) => Math.min(cap, Math.floor(Math.ceil(Math.max(0, n) / days) * factor));
+  return { vocabNew: per(remainingVocab, MAX_NEW_VOCAB), grammarNew: per(remainingGrammar, MAX_NEW_GRAMMAR), endNew, days, passed };
 }
 
 const isStudyBlock = (o) => String(o.occurrenceOf || o.id || '').startsWith('jp-study-');

@@ -36,6 +36,10 @@ test('every grammar point is complete and its drills are answerable', () => {
           assert.ok(['order', 'build'].includes(d.type), at);
           assert.ok(d.pieces.length >= 3, `${at} pieces`);
           assert.equal(new Set(d.pieces).size, d.pieces.length, `${at} unique pieces`);
+          for (const alt of d.alts || []) {
+            assert.deepEqual([...alt].sort(), [...d.pieces].sort(), `${at} alt uses the same pieces`);
+            assert.notDeepEqual(alt, d.pieces, `${at} alt differs from the answer`);
+          }
           if (d.type === 'order') assert.ok(Number.isInteger(d.star) && d.star >= 0 && d.star < d.pieces.length, `${at} star`);
           else assert.ok(d.en.trim(), at);
         }

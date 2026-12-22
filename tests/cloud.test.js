@@ -88,3 +88,9 @@ test('review fix: schedule data made before sign-in is uploaded, never overwriti
   assert.equal(scheduleUploads(local, cloud, { job: {} }, true).settings, null);
   assert.deepEqual(scheduleUploads([], [], null, false), { events: [], settings: null });
 });
+
+test('diffDocs ignores key order (Firestore returns map keys sorted)', () => {
+  const prev = { b: { cards: { 'w:山|やま': { due: 5, misses: 0, step: 2 } } } };
+  const next = { b: { cards: { 'w:山|やま': { step: 2, due: 5, misses: 0 } } } };
+  assert.deepEqual(diffDocs(prev, next), { upserts: {}, deletes: [] });
+});

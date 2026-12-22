@@ -4,7 +4,7 @@ export default [
 G('n3-you-ni-iu', 'V ように言う / 頼む', 'tell / ask someone to do', 'dictionary form・ない-form + ように + 言う・頼む・注意する',
   'Reports an instruction or request indirectly: 先生に早く来るように言われた. Casual direct quote: 「早く来て」と言われた.',
   [['医者にお酒を飲まないように言われました。', 'The doctor told me not to drink alcohol.'], ['母に部屋を片付けるように頼まれた。', 'My mother asked me to tidy my room.']],
-  [C('店長にもっと早く来る＿＿言われました。', 'ように|ために|ことに|そうに'), O('', '。', '友だちに|遅れないように|注意|された', 1)]),
+  [C('店長にもっと早く来る＿＿言われました。', 'ように|ために|ことに|そうに'), O('', '。', '友だちに|遅れないように|注意|された', 1, '遅れないように|友だちに|注意|された')]),
 
 G('n3-bakari', 'N ばかり', 'nothing but / only (too much)', 'N + ばかり / V て + ばかりいる',
   'Too much of one thing, often a complaint: 肉ばかり食べる, 遊んでばかりいる. Compare だけ (neutral "only").',
@@ -39,7 +39,7 @@ G('n3-ni-yotte', 'N によって', 'by / depending on / due to', 'N + によっ�
 G('n3-to-shite', 'N として', 'as (a role / status)', 'N + として(は / も / の)',
   'In the role of: 留学生として来た, 趣味として. として is the role, not the purpose.',
   [['彼は通訳として働いています。', 'He works as an interpreter.'], ['私としては、この案に賛成です。', 'As for me, I agree with this plan.']],
-  [C('留学生＿＿日本に来ました。', 'として|にとって|によって|に対して'), B('I study Japanese as a hobby.', '趣味として|日本語を|勉強しています')]),
+  [C('留学生＿＿日本に来ました。', 'として|にとって|によって|に対して'), B('I study Japanese as a hobby.', '趣味として|日本語を|勉強しています', '日本語を|趣味として|勉強しています')]),
 
 G('n3-ni-totte', 'N にとって', 'for / to (from N\'s point of view)', 'person・group + にとって(は)',
   'Whose viewpoint a judgment comes from: 私にとって家族が一番大切だ. Not for actions done for someone (use ために).',
@@ -119,7 +119,7 @@ G('n3-to-shitara', '〜としたら / 〜とすれば', 'if we suppose / if it\'
 G('n3-tatoe-temo', 'たとえ〜ても', 'even if', 'たとえ + て-form + も (N・な-adj: でも)',
   'Strengthens ても: たとえ雨が降っても行く. たとえ marks it as hypothetical.',
   [['たとえ反対されても、留学したい。', 'Even if they oppose it, I want to study abroad.'], ['たとえ高くても、いいものを買いたい。', 'Even if it\'s expensive, I want to buy something good.']],
-  [C('たとえ失敗し＿＿、もう一度挑戦する。', 'ても|たら|れば|ると'), B('Even if I\'m tired, I study every day.', 'たとえ疲れていても|毎日|勉強します')]),
+  [C('たとえ失敗し＿＿、もう一度挑戦する。', 'ても|たら|れば|ると'), B('Even if I\'m tired, I study every day.', 'たとえ疲れていても|毎日|勉強します', '毎日|たとえ疲れていても|勉強します')]),
 
 G('n3-sae', 'N さえ', 'even (extreme example)', 'N + さえ (に・で + さえ)',
   'An extreme example showing how surprising something is: ひらがなさえ書けない (can\'t even write hiragana). Similar to でも, stronger.',
@@ -159,7 +159,7 @@ G('n3-to-wa-kagiranai', '〜とは限らない', 'not always / not necessarily',
 G('n3-ni-kurabete', 'N に比べて', 'compared with', 'N + に比べて・と比べて',
   'Comparison: 去年に比べて今年は暑い.',
   [['去年に比べて、今年は雪が少ない。', 'Compared to last year, there is less snow this year.'], ['東京に比べると、大阪は物価が安い。', 'Compared to Tokyo, prices are lower in Osaka.']],
-  [C('兄＿＿比べて、弟は背が高い。', 'に|を|が|で'), B('Compared to before, my Japanese has improved.', '前に比べて|日本語が|上手になった')]),
+  [C('兄＿＿比べて、弟は背が高い。', 'に|を|が|で'), B('Compared to before, my Japanese has improved.', '前に比べて|日本語が|上手になった', '日本語が|前に比べて|上手になった')]),
 
 G('n3-ni-shitagatte', 'N にしたがって', 'as (one changes, so does the other) / following', 'dictionary form・N + にしたがって',
   'Two things change together (年をとるにしたがって), or following rules or instructions (説明にしたがって).',
@@ -274,7 +274,7 @@ G('n3-kuse-ni', '〜くせに', 'even though (criticism)', 'plain form (な-adj 
 G('n3-ba-yokatta', '〜ばよかった', 'I wish I had / should have', 'ば-form + よかった (〜なければよかった)',
   'Regret about the past: もっと勉強すればよかった. Same as たらよかった.',
   [['もっと早く家を出ればよかった。', 'I should have left home earlier.'], ['あんなこと、言わなければよかった。', 'I wish I hadn\'t said that.']],
-  [C('かさを持って＿＿よかった。', 'くれば|くると|きて|こよう'), O('', '。', 'もっと|勉強して|おけば|よかった', 2)]),
+  [C('かさを持って＿＿よかった。', 'くれば|くると|くる|こよう'), O('', '。', 'もっと|勉強して|おけば|よかった', 2)]),
 
 G('n3-temo-kamawanai', 'V てもかまわない', 'it\'s fine to / I don\'t mind', 'て-form + もかまわない',
   'More formal てもいい: 明日でもかまいません.',
@@ -314,7 +314,7 @@ G('n3-kiri', '〜きり', 'only / since (and nothing after)', 'N + きり / た-
 G('n3-zutsu', 'N ずつ', 'each / at a time', 'number・amount + ずつ',
   'The same amount for each or each time: 一人二つずつ, 少しずつ上手になる.',
   [['毎日少しずつ漢字を覚えています。', 'I\'m learning kanji little by little every day.'], ['一人に三枚ずつ配ってください。', 'Please hand out three sheets to each person.']],
-  [C('日本語が少し＿＿上手になってきた。', 'ずつ|こそ|しか|ほど'), O('', '。', '毎日|十個ずつ|新しい言葉を|覚える', 1)]),
+  [C('日本語が少し＿＿上手になってきた。', 'ずつ|こそ|しか|ほど'), O('', '。', '毎日|十個ずつ|新しい言葉を|覚える', 1, '毎日|新しい言葉を|十個ずつ|覚える', '新しい言葉を|毎日|十個ずつ|覚える')]),
 
 G('n3-kakeru', 'V かける / かけの N', 'half-done / about to', 'ます-stem + かける・かけだ・かけの',
   'Started but not finished: 読みかけの本, 食べかけのパン. Also "almost": 死にかけた.',
@@ -334,7 +334,7 @@ G('n3-naosu', 'V 直す', 'redo / do again (better)', 'ます-stem + 直す',
 G('n3-au', 'V 合う', 'do to each other', 'ます-stem + 合う',
   'A mutual action: 助け合う, 話し合う, 愛し合う.',
   [['困ったときは、助け合いましょう。', 'Let\'s help each other when we\'re in trouble.'], ['問題について話し合った。', 'We discussed the problem together.']],
-  [C('二人は顔を見＿＿、笑った。', '合って|直して|かけて|きって'), O('', '。', 'みんなで|意見を|出し|合った', 2)]),
+  [C('二人は顔を見＿＿、笑った。', '合って|直して|かけて|きって'), O('', '。', 'みんなで|意見を|出し|合った', 2, '意見を|みんなで|出し|合った')]),
 
 G('n3-ni-mukete', 'N に向けて', 'toward (a goal)', 'N + に向けて(の N)',
   'Preparing toward a goal or aiming at someone: 試験に向けて勉強する.',

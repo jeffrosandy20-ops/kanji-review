@@ -9,6 +9,14 @@ export const kanjiReading = (it) => toHira(it.on?.[0] || cleanKun(it.kun?.[0] ||
 export const meaningOf = (it) => (it.k ? (it.meanings || []).slice(0, 2).join('; ') : it.m);
 export const writtenOf = (it) => it.k || it.w;
 
+// A meaning as a set of plain glosses: "to open (a door); Open" → {open}.
+export function glosses(m) {
+  return new Set(String(m || '').toLowerCase().replace(/\([^)]*\)|\[[^\]]*\]/g, '').split(/[;,/]/)
+    .map(g => g.trim().replace(/^(to|a|an|the) /, '').trim()).filter(Boolean));
+}
+const overlaps = (a, b) => { for (const g of a) if (b.has(g)) return true; return false; };
+const glossOf = (it) => glosses(it.k ? (it.meanings || []).join('; ') : it.m);
+
 export function kindsFor(item) {
   if (item.k) return ['reading', 'meaning'];
   return KANJI_RE.test(item.w) ? ['reading', 'spelling', 'meaning', 'word'] : ['meaning', 'word'];
@@ -46,6 +54,8 @@ function pick(answer, values, n = 3) {
 export function vocabQuestion(item, pool, kind, rng = Math.random) {
   const isK = !!item.k;
   const same = pool.filter(p => p.id !== item.id && !!p.k === isK && writtenOf(p) !== writtenOf(item));
+  const mine = glossOf(item);
+  const otherMeaning = (p) => !overlaps(glossOf(p), mine); // never a second right answer
   let prompt, answer, values;
   if (kind === 'reading') {
     prompt = writtenOf(item);
@@ -62,10 +72,10 @@ export function vocabQuestion(item, pool, kind, rng = Math.random) {
     values = ranked(item, same.filter(p => p.r !== item.r && KANJI_RE.test(p.w)), rng).map(p => p.w);
   } else if (kind === 'meaning') {
     prompt = writtenOf(item); answer = meaningOf(item);
-    values = shuffle(same, rng).map(meaningOf).filter(m => m !== answer);
+    values = shuffle(same.filter(otherMeaning), rng).map(meaningOf).filter(m => m !== answer);
   } else { // 'word': meaning → written
     prompt = item.m; answer = item.w;
-    values = ranked(item, same.filter(p => p.m !== item.m && p.r !== item.r), rng).map(p => p.w);
+    values = ranked(item, same.filter(p => otherMeaning(p) && p.r !== item.r), rng).map(p => p.w);
   }
   const d = pick(answer, values);
   return { kind, prompt, answer, choices: shuffle([answer, ...d], rng), item };
@@ -79,7 +89,10 @@ export function grammarDrill(drill, rng = Math.random) {
   let tiles = shuffle(drill.pieces, rng);
   for (let i = 0; i < 5 && tiles.join('') === drill.pieces.join(''); i++) tiles = shuffle(drill.pieces, rng);
   if (drill.type === 'order') {
-    return { type: 'order', before: drill.before || '', after: drill.after || '', tiles, answer: [...drill.pieces], star: drill.star };
+    return { type: 'order', before: drill.before || '', after: drill.after || '', tiles, answer: [...drill.pieces], alts: drill.alts || [], star: drill.star };
   }
-  return { type: 'build', en: drill.en, tiles, answer: [...drill.pieces] };
+  return { type: 'build', en: drill.en, tiles, answer: [...drill.pieces], alts: drill.alts || [] };
 }
+
+// Order/build: the main order or any listed natural alternative is right.
+export const drillCorrect = (d, got) => [d.answer, ...(d.alts || [])].some(a => a.join('\u0000') === got.join('\u0000'));

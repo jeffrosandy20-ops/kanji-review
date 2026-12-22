@@ -132,3 +132,20 @@ export function jpFromDocs(docs) {
   for (const [k, v] of Object.entries(d)) if (k.startsWith('cards-') && isObj(v?.cards)) Object.assign(cards, v.cards);
   return cleanJp({ ...(isObj(d.meta) ? d.meta : {}), cards });
 }
+
+// Another device saved while this one had unsaved changes: start from the
+// remote state and re-apply only the cards changed here. Day logs keep the
+// larger values, so study time is never lost twice over.
+export function rebase(remote, local, dirtyIds) {
+  const cards = { ...remote.cards };
+  for (const id of dirtyIds) if (local.cards[id]) cards[id] = local.cards[id];
+  const log = { ...remote.log };
+  for (const [d, l] of Object.entries(local.log)) {
+    const r = log[d] || {};
+    const day = { ms: Math.max(r.ms || 0, l.ms || 0) };
+    if (r.cleared || l.cleared) day.cleared = true;
+    for (const k of ['nv', 'ng']) if (r[k] || l[k]) day[k] = Math.max(r[k] || 0, l[k] || 0);
+    log[d] = day;
+  }
+  return { ...remote, cards, log };
+}

@@ -134,7 +134,7 @@ G('n2-hoka-nai', 'V ほかない / ほかはない', 'have no choice but', 'dict
 G('n2-ni-saishite', 'N に際して', 'on the occasion of (formal)', 'N・dictionary form + に際して(は)',
   'Formal "when doing": ご利用に際しては, 出発に際して.',
   [['ご利用に際しては、注意事項をお読みください。', 'When using this, please read the precautions.'], ['入学に際して、書類を提出する。', 'You submit documents upon entering the school.']],
-  [C('契約＿＿、身分証明書が必要です。', 'に際して|に限らず|にすぎず|に反して'), O('', '。', '留学に|際して|両親に|相談した', 1)]),
+  [C('契約＿＿、身分証明書が必要です。', 'に際して|に限らず|にすぎず|に反して'), O('', '。', '留学に|際して|両親に|相談した', 1, '両親に|留学に|際して|相談した')]),
 
 G('n2-ni-atatte', 'N にあたって', 'at the time of / when starting', 'N・dictionary form + にあたって(は)',
   'Formal, before something important starts: 開会にあたって、一言ごあいさつ申し上げます.',
@@ -229,7 +229,7 @@ G('n2-to-shite-mo', '〜としても', 'even if (supposing)', 'plain form + と�
 G('n2-to-wa-ie', '〜とはいえ', 'although / even so', 'plain form・N + とはいえ',
   'Admits a fact but adds a limitation: 春とはいえ、まだ寒い.',
   [['春とはいえ、朝晩はまだ寒い。', 'Although it\'s spring, mornings and evenings are still cold.'], ['日本に十年住んでいるとはいえ、まだ分からないことも多い。', 'Even though I\'ve lived in Japan ten years, there\'s still a lot I don\'t understand.']],
-  [C('休日＿＿、やることがたくさんある。', 'とはいえ|というより|にしては|に限らず'), B('It\'s a sale, but it\'s still expensive.', 'セールとはいえ|まだ|高い')]),
+  [C('休日＿＿、やることがたくさんある。', 'とはいえ|からには|ばかりに|くせに'), B('It\'s a sale, but it\'s still expensive.', 'セールとはいえ|まだ|高い')]),
 
 G('n2-to-itte-mo', '〜といっても', 'although I say / that said', 'plain form・N + といっても',
   'Limits what you just said: 料理ができるといっても、簡単なものだけだ.',
@@ -414,7 +414,7 @@ G('n2-wo-komete', 'N をこめて', 'with (feeling)', '心・愛・感謝・願�
 G('n2-wo-towazu', 'N を問わず', 'regardless of / irrespective of', 'N (男女、年齢、昼夜、国籍) + を問わず',
   'No distinction made: 年齢を問わず, 昼夜を問わず.',
   [['このスポーツは年齢を問わず楽しめる。', 'This sport can be enjoyed regardless of age.'], ['経験の有無を問わず、応募できます。', 'You can apply regardless of experience.']],
-  [C('国籍＿＿、だれでも参加できます。', 'を問わず|をこめて|をもとに|をめぐって'), O('', '。', '昼夜を|問わず|工事が|続いている', 1)]),
+  [C('国籍＿＿、だれでも参加できます。', 'を問わず|をこめて|をもとに|をめぐって'), O('', '。', '昼夜を|問わず|工事が|続いている', 1, '工事が|昼夜を|問わず|続いている')]),
 
 G('n2-mo-kamawazu', 'N もかまわず', 'without caring about', 'N・〜の + もかまわず',
   'Ignoring something people would usually mind: 人目もかまわず泣いた.',

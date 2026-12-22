@@ -4,27 +4,27 @@ export default [
 G('n5-wa', 'N は', 'as for N (topic)', 'N + は',
   'Marks what the sentence is about. Often confused with が: は = "talking about this…", が = "this one (and not another)". New information after は is the point of the sentence.',
   [['私は学生です。', 'I am a student.'], ['今日は暑いですね。', 'It is hot today, isn\'t it.']],
-  [C('私＿＿田中です。', 'は|を|へ|で'), O('', '。', '兄は|毎朝|コーヒーを|飲みます', 0)]),
+  [C('私＿＿田中です。', 'は|を|へ|で'), O('', '。', '兄は|毎朝|コーヒーを|飲みます', 0, '兄は|コーヒーを|毎朝|飲みます', '毎朝|兄は|コーヒーを|飲みます')]),
 
 G('n5-ga', 'N が', 'subject marker (this one)', 'N + が',
   'Marks the subject, especially new information, question words (誰が, 何が) and with ある/いる/好き/分かる. A question word never takes は: 誰が来ましたか, not 誰は.',
   [['誰が来ましたか。', 'Who came?'], ['あそこに猫がいます。', 'There is a cat over there.']],
-  [C('誰＿＿この絵をかきましたか。', 'が|は|を|で'), B('There is a bank near the station.', '駅の近くに|銀行が|あります')]),
+  [C('誰＿＿この絵をかきましたか。', 'が|は|を|で'), B('There is a bank near the station.', '駅の近くに|銀行が|あります', '銀行が|駅の近くに|あります')]),
 
 G('n5-wo', 'N を', 'object marker', 'N + を + verb',
   'Marks what the action is done to. Also used for the place you pass through or leave: 公園を散歩する, 家を出る.',
   [['毎日新聞を読みます。', 'I read the newspaper every day.'], ['七時に家を出ます。', 'I leave home at seven.']],
-  [C('朝ごはん＿＿食べましたか。', 'を|が|に|へ'), O('毎晩', '。', '公園を|犬と|散歩|します', 2)]),
+  [C('朝ごはん＿＿食べましたか。', 'を|が|に|へ'), O('毎晩', '。', '公園を|犬と|散歩|します', 2, '犬と|公園を|散歩|します')]),
 
 G('n5-ni', 'N に (time / destination)', 'at (a time), to (a place)', 'time + に / place + に + 行く・来る',
   'Points at an exact time or a destination. Relative times (今日, 毎日, 来週) take no に. 日曜日に is fine, 明日に is wrong.',
   [['六時に起きます。', 'I get up at six.'], ['来月、大阪に行きます。', 'I will go to Osaka next month.']],
-  [C('毎朝七時＿＿起きます。', 'に|で|を|が'), B('I go to school by bus at eight.', '八時に|バスで|学校に|行きます')]),
+  [C('毎朝七時＿＿起きます。', 'に|で|を|が'), B('I go to school by bus at eight.', '八時に|バスで|学校に|行きます', '八時に|学校に|バスで|行きます', 'バスで|八時に|学校に|行きます', 'バスで|学校に|八時に|行きます', '学校に|八時に|バスで|行きます', '学校に|バスで|八時に|行きます')]),
 
 G('n5-de-place', 'N で (place of action)', 'at / in (where something happens)', 'place + で + action verb',
   'The place where an action happens. With ある/いる (existence) use に instead: 部屋にいる, but 部屋で勉強する.',
   [['図書館で勉強します。', 'I study at the library.'], ['駅の前で友だちに会いました。', 'I met my friend in front of the station.']],
-  [C('レストラン＿＿晩ごはんを食べました。', 'で|に|を|へ'), O('きのう', '。', 'デパートで|かばんを|買い|ました', 1)]),
+  [C('レストラン＿＿晩ごはんを食べました。', 'で|に|を|へ'), O('きのう', '。', 'デパートで|かばんを|買い|ました', 1, 'かばんを|デパートで|買い|ました')]),
 
 G('n5-de-means', 'N で (means)', 'by / with / in (a tool, a language)', 'N + で',
   'How you do something: transport, tools, languages. 電車で来た, はしで食べる, 日本語で話す.',
@@ -34,12 +34,12 @@ G('n5-de-means', 'N で (means)', 'by / with / in (a tool, a language)', 'N + �
 G('n5-he', 'N へ', 'toward (direction)', 'place + へ + 行く・来る・帰る',
   'Direction of movement, pronounced え. Mostly interchangeable with に for going places; へ feels like "toward".',
   [['来年、国へ帰ります。', 'I will go back to my country next year.'], ['どこへ行きますか。', 'Where are you going?']],
-  [C('夏休みに北海道＿＿行きたいです。', 'へ|を|で|が'), O('', '。', '週末は|家族と|海へ|行きました', 2)]),
+  [C('夏休みに北海道＿＿行きたいです。', 'へ|を|で|が'), O('', '。', '週末は|家族と|海へ|行きました', 2, '週末は|海へ|家族と|行きました')]),
 
 G('n5-to', 'N と', 'and / with (a person)', 'N1 と N2 / person + と + verb',
   'Joins a complete list of nouns (A and B), or the person you do something with. It never joins verbs or sentences; for that use て-form.',
   [['パンと牛乳を買いました。', 'I bought bread and milk.'], ['友だちと映画を見ました。', 'I watched a movie with a friend.']],
-  [C('母＿＿買い物に行きました。', 'と|を|へ|や'), B('I played tennis with my older brother.', '兄と|テニスを|しました')]),
+  [C('母＿＿買い物に行きました。', 'と|を|へ|や'), B('I played tennis with my older brother.', '兄と|テニスを|しました', 'テニスを|兄と|しました')]),
 
 G('n5-mo', 'N も', 'also / too', 'N + も (replaces は・が・を)',
   'Replaces は, が and を; with other particles it goes after them: 東京にも, 友だちとも. With a negative, 何も・誰も mean nothing / nobody.',
@@ -89,7 +89,7 @@ G('n5-deshita', 'N でした / だった', 'was', 'N + でした / だった; ne
 G('n5-masu', 'V ます', 'polite verb (do / will do)', 'ます-stem + ます',
   'Polite present / future. The same form covers habits (毎日飲みます) and plans (明日行きます).',
   [['毎朝ジョギングをします。', 'I go jogging every morning.'], ['明日、友だちが来ます。', 'A friend is coming tomorrow.']],
-  [C('毎晩十一時に＿＿。', '寝ます|寝るます|寝ります|寝ませ'), B('I drink coffee every morning.', '毎朝|コーヒーを|飲みます')]),
+  [C('毎晩十一時に＿＿。', '寝ます|寝るます|寝ります|寝ませ'), B('I drink coffee every morning.', '毎朝|コーヒーを|飲みます', 'コーヒーを|毎朝|飲みます')]),
 
 G('n5-masen', 'V ません', 'do not / will not', 'ます-stem + ません',
   'Polite negative. Casual: ない-form (行かない). たばこを吸いません = I don\'t smoke.',
@@ -124,7 +124,7 @@ G('n5-adj-te', '〜くて / 〜で (linking adjectives)', 'and (joining descript
 G('n5-adverb', '〜く / 〜に (adverbs)', '~ly (how something is done)', 'い-adj − い + く / な-adj + に + verb',
   'Turns an adjective into an adverb: 早く起きる, 静かに話す, 暖かくする (make it warm). This is the 暖かく form that feels awkward in fast speech: drop い, add く.',
   [['もっと早く来てください。', 'Please come earlier.'], ['図書館では静かに話しましょう。', 'Let\'s talk quietly in the library.']],
-  [C('寒いですから、部屋を＿＿しましょう。', '暖かく|暖かい|暖かに|暖かいく'), C('字をもう少し＿＿書いてください。', 'きれいに|きれいく|きれいな|きれい'), O('', '。', '毎朝|六時に|早く|起きます', 2)]),
+  [C('寒いですから、部屋を＿＿しましょう。', '暖かく|暖かい|暖かくて|暖かいく'), C('字をもう少し＿＿書いてください。', 'きれいに|きれいく|きれいな|きれい'), O('', '。', '毎朝|六時に|早く|起きます', 2, '毎朝|早く|六時に|起きます')]),
 
 G('n5-naru', '〜くなる / 〜になる', 'become ~', 'い-adj − い + くなる / な-adj・N + になる',
   'Shows a change. 寒くなりました (it got cold), 上手になりたい, 医者になる.',
@@ -149,7 +149,7 @@ G('n5-te-mo-ii', 'V てもいい', 'may / it\'s OK to', 'て-form + もいい(�
 G('n5-te-wa-ikenai', 'V てはいけない', 'must not', 'て-form + はいけない(ません)',
   'A strong rule: not allowed. Casual speech shortens ては to ちゃ: 入っちゃだめ.',
   [['ここでたばこを吸ってはいけません。', 'You must not smoke here.'], ['この部屋に入ってはいけない。', 'You must not enter this room.']],
-  [C('テストのときは辞書を＿＿はいけません。', '見て|見る|見た|見'), B('You must not park here.', 'ここに|車を|止めては|いけません')]),
+  [C('テストのときは辞書を＿＿はいけません。', '見て|見る|見た|見'), B('You must not park here.', 'ここに|車を|止めては|いけません', '車を|ここに|止めては|いけません')]),
 
 G('n5-te-kara', 'V てから', 'after doing', 'て-form + から',
   'Do A first, then B. Stresses the order. 手を洗ってから食べる.',
@@ -164,32 +164,32 @@ G('n5-te-sequence', 'V て、V て', 'do A, (then) B', 'て-form, て-form, fina
 G('n5-tai', 'V たい', 'want to do', 'ます-stem + たい(です)',
   'Your own wish to do something. It conjugates like an い-adjective: 行きたくない, 行きたかった. For other people use 〜たがっている.',
   [['日本の映画が見たいです。', 'I want to see a Japanese movie.'], ['今日は何も食べたくない。', 'I don\'t want to eat anything today.']],
-  [C('夏休みに沖縄へ＿＿です。', '行きたい|行くたい|行ったい|行きたく'), O('', '。', '将来|日本で|働き|たいです', 2)]),
+  [C('夏休みに沖縄へ＿＿です。', '行きたい|行くたい|行ったい|行きたく'), O('', '。', '将来|日本で|働き|たいです', 2, '日本で|将来|働き|たいです')]),
 
 G('n5-hoshii', 'N がほしい', 'want (a thing)', 'N + が + ほしい(です)',
   'Wanting a thing (たい is for actions). The thing takes が. Like an い-adjective: ほしくない, ほしかった.',
   [['新しいパソコンがほしいです。', 'I want a new computer.'], ['子どものころ、犬がほしかった。', 'As a child I wanted a dog.']],
-  [C('誕生日に何＿＿ほしいですか。', 'が|を|に|で'), B('I want a bigger room.', 'もっと|広い部屋が|ほしいです')]),
+  [C('誕生日に何＿＿ほしいですか。', 'が|へ|に|で'), B('I want a bigger room.', 'もっと|広い部屋が|ほしいです')]),
 
 G('n5-mashou', 'V ましょう', 'let\'s', 'ます-stem + ましょう',
   'Suggests doing something together, or offers help: 持ちましょうか (shall I carry it?). Casual: volitional (行こう).',
   [['いっしょに帰りましょう。', 'Let\'s go home together.'], ['荷物を持ちましょうか。', 'Shall I carry your bag?']],
-  [C('いっしょに＿＿ましょう。', '帰り|帰る|帰って|帰ら'), O('', '。', '駅の前で|三時に|会い|ましょう', 1)]),
+  [C('いっしょに＿＿ましょう。', '帰り|帰る|帰って|帰ら'), O('', '。', '駅の前で|三時に|会い|ましょう', 1, '三時に|駅の前で|会い|ましょう')]),
 
 G('n5-masenka', 'V ませんか', 'won\'t you…? (invitation)', 'ます-stem + ませんか',
   'A polite invitation that leaves room to say no. Softer than ましょう. Answer: いいですね / ちょっと…',
   [['週末、いっしょに映画を見ませんか。', 'Would you like to see a movie together this weekend?'], ['お茶でも飲みませんか。', 'How about some tea?']],
-  [C('いっしょに映画を＿＿ませんか。', '見|見る|見て|見た'), B('Won\'t you come to my house on Sunday?', '日曜日|うちに|来ませんか')]),
+  [C('いっしょに映画を＿＿ませんか。', '見|見る|見て|見た'), B('Won\'t you come to my house on Sunday?', '日曜日|うちに|来ませんか', 'うちに|日曜日|来ませんか')]),
 
 G('n5-ni-iku', 'V に行く', 'go (somewhere) to do', 'ます-stem / する-noun + に + 行く・来る・帰る',
   'The purpose of going. 食べに行く, 買い物に行く. Use the ます-stem, not the dictionary form: 食べるに行く is wrong.',
   [['友だちとすしを食べに行きました。', 'I went to eat sushi with a friend.'], ['日本へ日本語を勉強しに来ました。', 'I came to Japan to study Japanese.']],
-  [C('デパートへくつを＿＿に行きます。', '買い|買う|買って|買った'), O('', '。', '週末|海へ|泳ぎに|行きます', 2)]),
+  [C('デパートへくつを＿＿に行きます。', '買い|買う|買って|買った'), O('', '。', '週末|海へ|泳ぎに|行きます', 2, '週末|泳ぎに|海へ|行きます', '海へ|週末|泳ぎに|行きます', '海へ|泳ぎに|週末|行きます', '泳ぎに|週末|海へ|行きます', '泳ぎに|海へ|週末|行きます')]),
 
 G('n5-mae-ni', 'V る前に / N の前に', 'before', 'dictionary form + 前に / N + の + 前に',
   'Always the dictionary (non-past) form before 前に, even about the past: 寝る前に歯をみがいた.',
   [['寝る前に歯をみがきます。', 'I brush my teeth before going to bed.'], ['食事の前に手を洗いましょう。', 'Let\'s wash our hands before the meal.']],
-  [C('日本に＿＿前に、少し日本語を勉強しました。', '来る|来た|来て|来ない'), B('I read a book before going to sleep.', '寝る前に|本を|読みます')]),
+  [C('日本に＿＿前に、少し日本語を勉強しました。', '来る|来た|来て|来ない'), B('I read a book before going to sleep.', '寝る前に|本を|読みます', '本を|寝る前に|読みます')]),
 
 G('n5-ato-de', 'V た後で / N の後で', 'after', 'た-form + 後で / N + の + 後で',
   'Always the た-form before 後で. 仕事の後で = after work.',
@@ -219,7 +219,7 @@ G('n5-tari', 'V たり V たりする', 'do things like A and B', 'た-form + �
 G('n5-ta-koto-ga-aru', 'V たことがある', 'have done (experience)', 'た-form + ことがある',
   'Life experience: have you ever…? Not for something done this morning (just use た).',
   [['富士山に登ったことがあります。', 'I have climbed Mt. Fuji.'], ['すしを食べたことがありますか。', 'Have you ever eaten sushi?']],
-  [C('私は一度も飛行機に＿＿ことがありません。', '乗った|乗る|乗って|乗り'), B('I have been to Kyoto twice.', '京都へ|二回|行ったことが|あります')]),
+  [C('私は一度も飛行機に＿＿ことがありません。', '乗った|乗る|乗って|乗り'), B('I have been to Kyoto twice.', '京都へ|二回|行ったことが|あります', '二回|京都へ|行ったことが|あります')]),
 
 G('n5-naide-kudasai', 'V ないでください', 'please don\'t', 'ない-form + でください',
   'A polite request not to do something.',
@@ -229,7 +229,7 @@ G('n5-naide-kudasai', 'V ないでください', 'please don\'t', 'ない-form +
 G('n5-nakereba', 'V なければならない', 'must / have to', 'ない-form − い + ければならない(なりません)',
   'Obligation. Casual speech shortens it: 行かなきゃ, 行かなくちゃ. 〜なければいけない means the same.',
   [['明日は早く起きなければなりません。', 'I have to get up early tomorrow.'], ['薬を飲まなければいけない。', 'I have to take my medicine.']],
-  [C('レポートは金曜日までに＿＿なりません。', '出さなければ|出さないで|出さなくて|出さずに'), B('I have to go to the hospital today.', '今日|病院へ|行かなければ|なりません')]),
+  [C('レポートは金曜日までに＿＿なりません。', '出さなければ|出さないで|出さなくて|出さずに'), B('I have to go to the hospital today.', '今日|病院へ|行かなければ|なりません', '病院へ|今日|行かなければ|なりません')]),
 
 G('n5-nakutemo-ii', 'V なくてもいい', 'don\'t have to', 'ない-form − い + くてもいい(です)',
   'No obligation. The opposite of なければならない.',
@@ -239,12 +239,12 @@ G('n5-nakutemo-ii', 'V なくてもいい', 'don\'t have to', 'ない-form − �
 G('n5-tsumori', 'V つもり', 'plan / intend to', 'dictionary form・ない-form + つもり(です)',
   'Your own firm plan. For "I plan not to", ないつもり is more natural than つもりはない (which is a strong denial).',
   [['来年、日本の大学に入るつもりです。', 'I plan to enter a Japanese university next year.'], ['今夜はお酒を飲まないつもりです。', 'I don\'t intend to drink tonight.']],
-  [C('夏休みは国へ＿＿つもりです。', '帰る|帰って|帰り|帰った'), B('I plan to buy a car next year.', '来年|車を|買う|つもりです')]),
+  [C('夏休みは国へ＿＿つもりです。', '帰る|帰って|帰り|帰った'), B('I plan to buy a car next year.', '来年|車を|買う|つもりです', '車を|来年|買う|つもりです')]),
 
 G('n5-ga-suki', 'N が好き / 上手 / 分かる', 'like / good at / understand (takes が)', 'N + が + 好き・嫌い・上手・下手・分かる・できる',
   'These words take が for their object, not を. 日本語が分かる, 料理が上手. A very common mix-up when speaking by feel.',
   [['私はサッカーが好きです。', 'I like soccer.'], ['姉は料理が上手です。', 'My older sister is good at cooking.']],
-  [C('英語＿＿分かりますか。', 'が|を|で|に'), O('', '。', '弟は|ピアノが|とても|上手です', 1)]),
+  [C('英語＿＿分かりますか。', 'が|を|へ|に'), O('', '。', '弟は|ピアノが|とても|上手です', 1)]),
 
 G('n5-aru-iru', 'ある / いる', 'there is / have', 'thing + がある / person・animal + がいる',
   'ある for things and plants, いる for people and animals. Also "have": 兄が二人いる, お金がない.',
@@ -289,12 +289,12 @@ G('n5-toki', '〜とき', 'when / at the time', 'plain form・い-adj・な-adj+
 G('n5-nagara', 'V ながら', 'while doing', 'ます-stem + ながら',
   'One person does two things at once. The main action comes last: 音楽を聞きながら勉強する (studying is the main thing).',
   [['音楽を聞きながら勉強します。', 'I study while listening to music.'], ['歩きながら携帯電話を見ないでください。', 'Please don\'t look at your phone while walking.']],
-  [C('テレビを見＿＿ご飯を食べます。', 'ながら|たり|ましょう|ませんか'), B('I work while studying at school.', '学校で|勉強しながら|働いています')]),
+  [C('テレビを見＿＿ご飯を食べます。', 'ながら|たり|ましょう|ませんか'), B('I work while studying at school.', '学校で|勉強しながら|働いています', '勉強しながら|学校で|働いています')]),
 
 G('n5-deshou', '〜でしょう / だろう', 'probably / right?', 'plain form (N・な-adj without だ) + でしょう',
   'A guess (明日は雨でしょう) or, with rising voice, checking with the listener (でしょう？ = right?).',
   [['明日は晴れるでしょう。', 'It will probably be sunny tomorrow.'], ['田中さんはもう帰ったでしょう。', 'Mr. Tanaka has probably gone home already.']],
-  [C('あの人はたぶん学生＿＿。', 'でしょう|だでしょう|のでしょう|なでしょう'), O('', '。', '午後から|雨が|降る|でしょう', 2)]),
+  [C('あの人はたぶん学生＿＿。', 'でしょう|だでしょう|のでしょう|なでしょう'), O('', '。', '午後から|雨が|降る|でしょう', 2, '雨が|午後から|降る|でしょう')]),
 
 G('n5-no-ga-suki', 'V のが好き / V のは', 'like doing (turning a verb into a noun)', 'plain form + の + が好き・が上手・は難しい',
   'の turns a verb phrase into a noun, so it can be liked, be hard, etc.: 泳ぐのが好き, 漢字を覚えるのは大変.',

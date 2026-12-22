@@ -5,9 +5,11 @@
 //  #jp/grammar      grammar list; #jp/grammar/<id> one lesson (+ practice)
 //  #jp/reading      book log and words added while reading
 //  #jp/study/<review|vocab|grammar>  the study runner
-import { cleanJp, answerNew, answerReview, logTime, markCleared, countNew, dueIds, readableCount, addReadWord, removeReadWord, addSession } from './progress.js';
+import { cleanJp, rebase, answerNew, answerReview, logTime, markCleared, countNew, dueIds, readableCount, addReadWord, removeReadWord, addSession } from './progress.js';
 import { dailyPlan, clash, freeGaps, streak, weekView, studyEvents, newQueue, isWeekday, studied, FINISH_BEFORE_DAYS } from './plan.js';
-import { vocabQuestion, kindsFor, grammarDrill, toHira } from './questions.js';
+import { vocabQuestion, kindsFor, grammarDrill, drillCorrect, toHira } from './questions.js';
+import { buildContent, itemFor as lookup, cardId } from './content.js';
+import { makeSaver } from './saver.js';
 import { expandEvents } from '../events.js';
 import { addDays, parseDate } from '../pay.js';
 
@@ -27,39 +29,22 @@ function loadContent() {
   const get = (f) => fetch(`data/jp/${f}`).then(r => { if (!r.ok) throw new Error(f); return r.json(); });
   contentP = Promise.all([get('kanji.json'), ...LEVELS.map(l => get(`words-n${l}.json`)), ...LEVELS.map(l => get(`grammar-n${l}.json`))])
     .then(([kanji, w5, w4, w3, w2, g5, g4, g3, g2]) => {
-      const words = [...w5, ...w4, ...w3, ...w2];
-      const grammar = [...g5, ...g4, ...g3, ...g2];
-      content = {
-        kanji, words, grammar,
-        kmap: new Map(kanji.map(k => [`k:${k.k}`, { ...k, id: `k:${k.k}` }])),
-        wmap: new Map(words.map(x => [`w:${x.w}|${x.r}`, { ...x, id: `w:${x.w}|${x.r}` }])),
-        gmap: new Map(grammar.map(g => [`g:${g.id}`, g])),
-        byWritten: words.reduce((m, x) => (m.has(x.w) || m.set(x.w, x), m), new Map()),
-      };
-      content.pool = [...content.kmap.values(), ...content.wmap.values()];
+      content = buildContent(kanji, [...w5, ...w4, ...w3, ...w2], [...g5, ...g4, ...g3, ...g2]);
       return content;
     })
     .catch((e) => { contentP = null; throw e; });
   return contentP;
 }
 
-function itemFor(id) {
-  if (id.startsWith('k:')) return content.kmap.get(id);
-  if (id.startsWith('w:')) return content.wmap.get(id);
-  if (id.startsWith('g:')) return content.gmap.get(id);
-  if (id.startsWith('r:')) {
-    const [w, r] = id.slice(2).split('|');
-    const rw = jp.readWords.find(x => x.w === w && x.r === r);
-    return rw ? { id, w: rw.w, r: rw.r, m: rw.m || '(no meaning saved)', level: 0 } : null;
-  }
-  return null;
-}
+const itemFor = (id) => lookup(content, id, jp.readWords);
 
 // ---------- saving (batched, so phones don't upload on every tap) ----------
-let saveTimer = null;
-function save() { clearTimeout(saveTimer); saveTimer = setTimeout(flush, 8000); }
-function flush() { if (saveTimer === null) return; clearTimeout(saveTimer); saveTimer = null; data.jp.set(jp); }
-function update(next) { jp = next; save(); }
+// Saves within 30 s of the first unsaved change at most. dirty = cards changed
+// here since the last save, so another device's saves can be merged in.
+const dirty = new Set();
+const saver = makeSaver(() => { dirty.clear(); data.jp.set(jp); });
+const flush = () => saver.flush();
+function update(next, changedId) { jp = next; if (changedId) dirty.add(changedId); saver.touch(); }
 
 // ---------- timer (counts up; logs minutes into today's log) ----------
 const timer = { running: false, last: 0, tick: null };
@@ -172,7 +157,7 @@ function todayScreen() {
     <a class="card chapter" href="#jp/reading"><span class="tile-icon">📖</span><div class="grow"><div class="name">4 · Reading <span class="muted">~30 min</span></div><div class="muted">${esc(jp.settings.book.title)}${jp.settings.book.page ? `, page ${jp.settings.book.page}` : ''}. Extra time goes here.</div></div></a>
     ${daysLeft <= FINISH_BEFORE_DAYS && daysLeft >= 0 ? `<div class="card"><b>Test in ${plural(daysLeft, 'day')}.</b> Do the official JLPT sample questions: <a class="small" href="${SAMPLE_URL}" target="_blank" rel="noopener">jlpt.jp samples</a>.</div>` : ''}
     <div class="card">
-      <div class="muted">${daysLeft >= 0 ? `${plural(daysLeft, 'day')} to the test` : 'Target date has passed: set a new one'} · new material finishes by ${esc(plan.endNew)}${plan.vocabNew === 0 && n.vocabLeft ? ' · <span class="warn">many reviews due, so no new items today</span>' : ''}</div>
+      <div class="muted">${daysLeft >= 0 ? `${plural(daysLeft, 'day')} to the test` : '<span class="warn">The test date has passed. Set your next test date below to plan new items again.</span>'} · new material finishes by ${esc(plan.endNew)}${plan.vocabNew === 0 && n.vocabLeft ? ' · <span class="warn">many reviews due, so no new items today</span>' : ''}</div>
       <label for="target">Test date</label>
       <input id="target" type="date" value="${esc(jp.settings.target)}">
     </div>
@@ -357,13 +342,13 @@ function study(mode) {
     if (!queue.length) { finish(); return; }
     const item = queue.shift();
     const isNew = mode !== 'review';
-    const id = item.gid || item.id;
+    const id = cardId(item);
     const record = (ok) => {
       if (ok) right++;
       const t = Date.now();
       let s = isNew ? answerNew(jp, id, ok, t) : answerReview(jp, id, ok, t);
       if (isNew) s = countNew(s, today, id.startsWith('g:') ? 'ng' : 'nv');
-      update(s); done++;
+      update(s, id); done++;
     };
 
     if (id.startsWith('g:')) {
@@ -448,8 +433,9 @@ function runDrill(area, d, done, practice = false) {
     area.querySelectorAll('.slot').forEach(b => b.onclick = () => { placed[Number(b.dataset.slot)] = undefined; draw(); });
     area.querySelector('#chk').onclick = () => {
       const got = placed.map(i => d.tiles[i]);
-      const ok = got.join('') === d.answer.join('');
-      area.innerHTML = `<div class="sentence jp done">${esc(d.before || '')}${d.answer.map((p, i) => `<span class="slot ${d.type === 'order' && i === d.star ? 'starred' : ''}">${esc(p)}</span>`).join('')}${esc(d.after || '')}</div>
+      const ok = drillCorrect(d, got);
+      const shown = ok ? got : d.answer;
+      area.innerHTML = `<div class="sentence jp done">${esc(d.before || '')}${shown.map((p, i) => `<span class="slot ${d.type === 'order' && !ok && i === d.star ? 'starred' : ''}">${esc(p)}</span>`).join('')}${esc(d.after || '')}</div>
         <p class="verdict ${ok ? 'good' : 'bad'} center">${ok ? 'Right' : 'Not quite. The correct order is shown above.'}</p>`;
       done(ok);
     };
@@ -478,8 +464,8 @@ export function mountJp(d) {
   data = d;
   jp = cleanJp(data.jp.get());
   data.jp.onChange((s) => {
-    if (saveTimer !== null) return; // local changes waiting to be saved win
-    jp = s;
+    // Unsaved changes here: keep the other device's progress and re-apply ours.
+    jp = saver.pending() ? rebase(s, jp, dirty) : s;
     if (location.hash.startsWith('#jp') && !location.hash.startsWith('#jp/study') && (route[0] !== 'reading')) render();
   });
   data.events.onChange(() => { if (route[0] === 'today' && location.hash.startsWith('#jp/today')) render(); });

@@ -20,10 +20,10 @@ test('dailyPlan with no cards', () => {
   assert.ok(Number.isInteger(p.vocabNew) && p.vocabNew > 0);
 });
 
-test('dailyPlan past target', () => {
+test('dailyPlan past target introduces nothing new', () => {
   const p = dailyPlan({ remainingVocab: 40, remainingGrammar: 4, dueNow: 0, today: '2030-08-01', target: '2030-07-07' });
-  assert.equal(p.vocabNew, 40);
-  assert.equal(p.grammarNew, 4);
+  assert.equal(p.vocabNew, 0);
+  assert.equal(p.grammarNew, 0);
 });
 
 test('dailyPlan within 42 days spreads over the days left to the test', () => {

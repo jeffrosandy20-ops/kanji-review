@@ -27,9 +27,13 @@ export function stateFromChapterDocs(docs, now = Date.now()) {
   return importJSON(JSON.stringify({ chapters, cards }), now);
 }
 
+// Same content in a different key order is not a change.
+const stable = (v) => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x)
+  ? Object.fromEntries(Object.keys(x).sort().map(key => [key, x[key]])) : x));
+
 export function diffDocs(prev, next) {
   const upserts = {}, deletes = [];
-  for (const [id, d] of Object.entries(next)) if (JSON.stringify(prev[id]) !== JSON.stringify(d)) upserts[id] = d;
+  for (const [id, d] of Object.entries(next)) if (stable(prev[id]) !== stable(d)) upserts[id] = d;
   for (const id of Object.keys(prev)) if (!(id in next)) deletes.push(id);
   return { upserts, deletes };
 }

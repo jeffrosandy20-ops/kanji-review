@@ -14,7 +14,7 @@ G('n4-koto-ga-dekiru', 'V ことができる', 'be able to (formal)', 'dictionar
 G('n4-volitional', 'Volitional (〜おう・〜よう)', 'let\'s (casual) / I\'ll', 'う-verb: 行く→行こう / る-verb: 食べる→食べよう / する→しよう / 来る→来よう',
   'Casual "let\'s": そろそろ帰ろう. It is the plain form of ましょう.',
   [['疲れたね。ちょっと休もう。', 'I\'m tired. Let\'s take a short break.'], ['今度いっしょに飲みに行こうよ。', 'Let\'s go for drinks together sometime.']],
-  [C('時間がないから、急ご＿＿。', 'う|よう|ろう|おう'), C('もう遅いから、そろそろ＿＿か。', '帰ろう|帰よう|帰りよう|帰るよう'), B('Let\'s eat lunch together.', 'いっしょに|昼ごはんを|食べよう')]),
+  [C('時間がないから、急ご＿＿。', 'う|よう|ろう|おう'), C('もう遅いから、そろそろ＿＿か。', '帰ろう|帰よう|帰りよう|帰るよう'), B('Let\'s eat lunch together.', 'いっしょに|昼ごはんを|食べよう', '昼ごはんを|いっしょに|食べよう')]),
 
 G('n4-you-to-omou', 'V (よ)うと思う', 'I\'m thinking of doing', 'volitional + と思う(思っている)',
   'A plan you are considering. 〜と思っています sounds like a longer-held plan. Compare つもり (firmer).',
@@ -49,7 +49,7 @@ G('n4-passive', 'Passive (〜れる・〜られる)', 'be done (to)', 'う-verb:
 G('n4-causative', 'Causative (〜せる・〜させる)', 'make / let someone do', 'う-verb: 行く→行かせる / る-verb: 食べる→食べさせる / する→させる / 来る→来させる',
   'Making or letting someone do something; the person usually takes に (or を with intransitive verbs). 〜させてください = please let me.',
   [['母は弟に野菜を食べさせました。', 'Mom made my brother eat vegetables.'], ['子どもを公園で遊ばせました。', 'I let the children play in the park.']],
-  [C('部長は新人にコピーを＿＿。', 'させました|されました|させられました|しられました'), O('', '。', '先生は|学生に|作文を|書かせた', 3)]),
+  [C('部長は新人にコピーを＿＿。', 'させました|されました|させられました|しられました'), O('', '。', '先生は|学生に|作文を|書かせた', 3, '先生は|作文を|学生に|書かせた')]),
 
 G('n4-causative-passive', 'Causative-passive (〜させられる)', 'be made to do', 'う-verb: 行く→行かされる(行かせられる) / る-verb: 食べる→食べさせられる / する→させられる',
   'Being forced to do something you didn\'t want: 飲み会で歌わされた.',
@@ -89,7 +89,7 @@ G('n4-te-shimau', 'V てしまう', 'end up / finish completely', 'て-form + �
 G('n4-te-oku', 'V ておく', 'do in advance / leave as is', 'て-form + おく (casual: 〜とく)',
   'Doing something to prepare: 旅行の前にホテルを予約しておく. Or leaving something as it is: 窓を開けておいて.',
   [['パーティーの前に飲み物を買っておきます。', 'I\'ll buy drinks before the party.'], ['暑いから、窓を開けておいてください。', 'It\'s hot, so please leave the window open.']],
-  [C('お客さんが来る前に、部屋を掃除して＿＿。', 'おきます|あります|いります|みえます'), O('', '。', '旅行の前に|ホテルを|予約して|おいた', 2)]),
+  [C('お客さんが来る前に、部屋を掃除して＿＿。', 'おきます|あります|いります|みえます'), O('', '。', '旅行の前に|ホテルを|予約して|おいた', 2, 'ホテルを|旅行の前に|予約して|おいた')]),
 
 G('n4-te-miru', 'V てみる', 'try doing (and see)', 'て-form + みる',
   'Doing something to see what it\'s like: 食べてみる, 着てみてもいいですか. Not "try hard" (that is ようとする).',
@@ -119,7 +119,7 @@ G('n4-kureru', 'くれる', 'give (to me / my side)', 'giver は (私に) N を 
 G('n4-morau', 'もらう', 'receive', 'receiver は giver に・から N を もらう',
   'From the receiver\'s side. Polite: いただく. 友だちにもらった = I got it from a friend.',
   [['父から時計をもらいました。', 'I got a watch from my father.'], ['先生に本をいただきました。', 'I received a book from my teacher.']],
-  [C('私は姉＿＿かばんをもらいました。', 'に|を|が|へ'), O('', '。', '誕生日に|友だちから|花を|もらった', 1)]),
+  [C('私は姉＿＿かばんをもらいました。', 'に|を|が|へ'), O('', '。', '誕生日に|友だちから|花を|もらった', 1, '友だちから|誕生日に|花を|もらった', '誕生日に|花を|友だちから|もらった')]),
 
 G('n4-te-ageru', 'V てあげる', 'do something for someone', 'て-form + あげる',
   'Doing a favor for someone else. Careful: saying it to a superior\'s face (先生、持ってあげます) sounds rude; use お持ちします.',
@@ -134,7 +134,7 @@ G('n4-te-kureru', 'V てくれる', 'someone does something for me', 'て-form +
 G('n4-te-morau', 'V てもらう', 'have someone do (for me)', 'person + に + て-form + もらう (polite: ていただく)',
   'You get someone to do something for you. 〜ていただけませんか = a very polite request.',
   [['友だちに引っ越しを手伝ってもらいました。', 'I had my friend help me move.'], ['すみません、少し待っていただけませんか。', 'Excuse me, could you please wait a little?']],
-  [C('日本人の友だち＿＿日本語を教えてもらっています。', 'に|を|が|で'), B('I had my hair cut at the barber.', '床屋で|髪を|切ってもらいました')]),
+  [C('日本人の友だち＿＿日本語を教えてもらっています。', 'に|を|が|で'), B('I had my hair cut at the barber.', '床屋で|髪を|切ってもらいました', '髪を|床屋で|切ってもらいました')]),
 
 G('n4-sugiru', '〜すぎる', 'too much / too ~', 'ます-stem・い-adj − い・な-adj + すぎる',
   'More than is good: 食べすぎた, 高すぎる, 静かすぎる. いい → よすぎる, ない → なさすぎる.',
@@ -169,7 +169,7 @@ G('n4-node', '〜ので', 'because / so (soft)', 'plain form (N・な-adj + な)
 G('n4-shi', '〜し', 'and also (listing reasons)', 'plain form + し',
   'Lists reasons or points: この店は安いし、おいしいし、いつも込んでいる. Often hints at the conclusion.',
   [['この部屋は広いし、駅にも近いし、いいですね。', 'This room is big, close to the station too — nice.'], ['今日は雨だし、寒いし、出かけたくない。', 'It\'s raining and cold, so I don\'t want to go out.']],
-  [C('あの店は料理もおいしい＿＿、店員も親切だ。', 'し|のに|ので|ば'), O('', '。', 'お金もないし|時間もないし|旅行には|行けない', 1)]),
+  [C('あの店は料理もおいしい＿＿、店員も親切だ。', 'し|のに|ので|ば'), O('', '。', 'お金もないし|時間もないし|旅行には|行けない', 1, '時間もないし|お金もないし|旅行には|行けない')]),
 
 G('n4-tame-ni', '〜ために', 'in order to / for', 'dictionary form (controllable verb)・N + の + ために',
   'Purpose with a verb you control: 家を買うために貯金する. Also "for the sake of": 家族のために働く.',
@@ -179,7 +179,7 @@ G('n4-tame-ni', '〜ために', 'in order to / for', 'dictionary form (controlla
 G('n4-you-ni', '〜ように (so that)', 'so that', 'dictionary form・ない-form (uncontrollable / potential) + ように',
   'Purpose with something you can\'t directly control: 忘れないようにメモする, 聞こえるように大きい声で話す. Compare ために (controllable).',
   [['忘れないように、手帳に書いておきます。', 'I\'ll write it in my planner so I don\'t forget.'], ['後ろの人にも聞こえるように、大きな声で話してください。', 'Please speak loudly so the people in the back can hear.']],
-  [C('風邪をひかない＿＿、温かくして寝てください。', 'ように|ことに|そうに|はずに'), O('', '。', '遅れないように|早めに|家を|出た', 0)]),
+  [C('風邪をひかない＿＿、温かくして寝てください。', 'ように|ことに|そうに|はずに'), O('', '。', '遅れないように|早めに|家を|出た', 0, '遅れないように|家を|早めに|出た')]),
 
 G('n4-you-ni-naru', '〜ようになる', 'come to (be able to) do', 'dictionary form・potential + ようになる',
   'A change in ability or habit: 泳げるようになった, 毎朝野菜を食べるようになった. Negative: 〜なくなった.',
@@ -199,7 +199,7 @@ G('n4-koto-ni-suru', '〜ことにする', 'decide to', 'dictionary form・な�
 G('n4-koto-ni-naru', '〜ことになる', 'it has been decided that', 'dictionary form・ない-form + ことになる(なった)',
   'A decision made by others or by circumstances: 来月大阪に転勤することになりました. Also used politely for your own news.',
   [['来月から大阪で働くことになりました。', 'It\'s been decided that I\'ll work in Osaka from next month.'], ['会議は来週行うことになった。', 'The meeting is to be held next week.']],
-  [C('会社の命令で、アメリカに行く＿＿になりました。', 'こと|もの|はず|ため'), O('', '。', '四月から|新しい店で|働くことに|なりました', 2)]),
+  [C('会社の命令で、アメリカに行く＿＿になりました。', 'こと|もの|はず|ため'), O('', '。', '四月から|新しい店で|働くことに|なりました', 2, '新しい店で|四月から|働くことに|なりました')]),
 
 G('n4-naide', 'V ないで', 'without doing / instead of', 'ない-form + で',
   'Doing B without doing A: 朝ごはんを食べないで学校に行った. Also "instead of": バスに乗らないで歩いた.',
@@ -209,12 +209,12 @@ G('n4-naide', 'V ないで', 'without doing / instead of', 'ない-form + で',
 G('n4-zu-ni', 'V ずに', 'without doing (written)', 'ない-form − ない + ずに (する → せずに)',
   'Same as ないで, more formal or written. する becomes せずに.',
   [['何も言わずに帰ってしまった。', 'He went home without saying anything.'], ['辞書を使わずに読めるようになりたい。', 'I want to be able to read without a dictionary.']],
-  [C('彼は勉強＿＿試験を受けた。', 'せずに|しずに|すずに|さずに'), O('', '。', '朝ごはんを|食べずに|会社へ|行った', 1)]),
+  [C('彼は勉強＿＿試験を受けた。', 'せずに|しずに|すずに|さずに'), O('', '。', '朝ごはんを|食べずに|会社へ|行った', 1, '会社へ|朝ごはんを|食べずに|行った')]),
 
 G('n4-tsuzukeru', 'V 続ける / 始める / 終わる', 'keep / start / finish doing', 'ます-stem + 続ける・始める・終わる・出す',
   'Attach to the ます-stem: 読み始める, 書き終わる, 降り続ける. 〜出す = suddenly start: 泣き出した.',
   [['三時間も雨が降り続いています。', 'It has kept raining for three hours.'], ['この本は先週読み終わりました。', 'I finished reading this book last week.']],
-  [C('赤ちゃんが急に泣き＿＿。', '出した|続けた|終わった|始めて'), B('I started learning Japanese three years ago.', '三年前に|日本語を|習い始めました')]),
+  [C('赤ちゃんが急に泣き＿＿。', '出した|続けた|終わった|始めて'), B('I started learning Japanese three years ago.', '三年前に|日本語を|習い始めました', '日本語を|三年前に|習い始めました')]),
 
 G('n4-kata', 'V 方', 'how to / way of doing', 'ます-stem + 方; object を becomes の',
   'Makes "the way of": 使い方, 読み方. The object takes の: 漢字の読み方, not 漢字を読み方.',
@@ -249,7 +249,7 @@ G('n4-ta-bakari', 'V たばかり', 'just did', 'た-form + ばかり',
 G('n4-tokoro', 'V るところ / ているところ / たところ', 'about to / in the middle of / just did', 'dictionary form・ている・た-form + ところ(だ)',
   'Where you are in an action: 今出かけるところ (about to), 今食べているところ (in the middle), 今着いたところ (just now, more exact than ばかり).',
   [['今から出かけるところです。', 'I\'m just about to go out.'], ['今、駅に着いたところです。', 'I\'ve just arrived at the station.']],
-  [C('ちょうど今、ご飯を食べている＿＿です。', 'ところ|こと|ため|もの'), O('', '。', '電話したとき|彼は|寝ている|ところだった', 3)]),
+  [C('ちょうど今、ご飯を食べている＿＿です。', 'ところ|こと|ため|もの'), O('', '。', '電話したとき|彼は|寝ている|ところだった', 3, '彼は|電話したとき|寝ている|ところだった')]),
 
 G('n4-hou-ga-ii', 'V たほうがいい', 'you\'d better / should', 'た-form・ない-form + ほうがいい',
   'Advice. Use the た-form for positive advice (行ったほうがいい) and ない for negative (行かないほうがいい).',
@@ -269,12 +269,12 @@ G('n4-sonkeigo', '尊敬語 (いらっしゃる、召し上がる…)', 'respect
 G('n4-o-ni-naru', 'お〜になる', 'respectful form of a verb', 'お + ます-stem + になる',
   'Makes most verbs respectful: お帰りになる, お待ちになる. Requests: お待ちください (please wait).',
   [['部長はもうお帰りになりました。', 'The department manager has already gone home.'], ['少々お待ちください。', 'Please wait a moment.']],
-  [C('先生はこの本をもうお読み＿＿か。', 'になりました|しました|いたしました|させました'), O('', '。', 'こちらで|少々|お待ち|ください', 2)]),
+  [C('先生はこの本をもうお読み＿＿か。', 'になりました|しました|いたしました|させました'), O('', '。', 'こちらで|少々|お待ち|ください', 2, '少々|こちらで|お待ち|ください')]),
 
 G('n4-kenjougo', '謙譲語 (お〜する、参る…)', 'humble forms (lowering yourself)', 'お・ご + ます-stem + する / 行く・来る→参る / いる→おる / 言う→申す / 食べる→いただく / 見る→拝見する',
   'Your own actions toward a superior or customer: お持ちします, ご案内します, 田中と申します.',
   [['お荷物をお持ちします。', 'Let me carry your bag.'], ['私は田中と申します。', 'My name is Tanaka.']],
-  [C('お客様、お席までご案内＿＿。', 'します|になります|なさいます|いらっしゃいます'), B('I will go to your office tomorrow.', '明日|そちらに|参ります')]),
+  [C('お客様、お席までご案内＿＿。', 'します|になります|なさいます|いらっしゃいます'), B('I will go to your office tomorrow.', '明日|そちらに|参ります', 'そちらに|明日|参ります')]),
 
 G('n4-polite-request', 'V ていただけませんか', 'could you please (very polite)', 'て-form + いただけませんか / くださいませんか',
   'The most common polite request at work or to strangers. Softer than てください.',
@@ -284,7 +284,7 @@ G('n4-polite-request', 'V ていただけませんか', 'could you please (very 
 G('n4-made-ni', 'N までに', 'by (a deadline)', 'time + までに',
   'A deadline: 金曜日までに出す. Compare まで (until — continuing action): 五時まで働く.',
   [['レポートは金曜日までに出してください。', 'Please hand in the report by Friday.'], ['十時までに帰ります。', 'I\'ll be home by ten.']],
-  [C('この本は来週の月曜日＿＿返してください。', 'までに|ほど|から|ごろ'), C('毎日、夜十時＿＿アルバイトをしています。', 'まで|までに|ずつ|ほど'), B('I have to finish this by tomorrow.', 'これを|明日までに|終わらせなければならない')]),
+  [C('この本は来週の月曜日＿＿返してください。', 'までに|ほど|から|ごろ'), C('毎日、夜十時＿＿アルバイトをしています。', 'まで|までに|ずつ|ほど'), B('I have to finish this by tomorrow.', 'これを|明日までに|終わらせなければならない', '明日までに|これを|終わらせなければならない')]),
 
 G('n4-gurai', '〜ぐらい・くらい', 'about / to the extent that', 'number + ぐらい / plain form + ぐらい',
   'Approximate amount: 一時間ぐらい. Also degree: 泣きたいぐらい痛い (so painful I want to cry). ごろ is for points in time: 三時ごろ.',
@@ -324,12 +324,12 @@ G('n4-nakute', '〜なくて / 〜て (reason)', 'because (feelings, results)', 
 G('n4-sasete-kudasai', 'V させてください', 'please let me', 'causative て-form + ください (いただけませんか)',
   'Asking permission politely: 今日は早く帰らせてください. At work: 〜させていただきます = I will (humbly) do.',
   [['すみません、今日は早く帰らせてください。', 'Excuse me, please let me go home early today.'], ['その仕事、私にやらせてください。', 'Please let me do that job.']],
-  [C('ちょっと考え＿＿ください。', 'させて|られて|させられて|られさせて'), B('Please let me pay today.', '今日は|私に|払わせてください')]),
+  [C('ちょっと考え＿＿ください。', 'させて|られて|させられて|られさせて'), B('Please let me pay today.', '今日は|私に|払わせてください', '私に|今日は|払わせてください')]),
 
 G('n4-nasai', 'V なさい', 'do it (command to children / instructions)', 'ます-stem + なさい',
   'A command from parents or teachers, and in test instructions: 次の文を読みなさい.',
   [['早く寝なさい。', 'Go to bed now.'], ['次の質問に答えなさい。', 'Answer the following questions.']],
-  [C('ご飯の前に手を洗い＿＿。', 'なさい|なさる|なさって|ないで'), O('', '。', '正しい|答えを|一つ|選びなさい', 0)]),
+  [C('ご飯の前に手を洗い＿＿。', 'なさい|なさる|なさって|ないで'), O('', '。', '正しい|答えを|一つ|選びなさい', 0, '一つ|正しい|答えを|選びなさい')]),
 
 G('n4-imperative', 'Imperative / な (prohibition)', 'do it! / don\'t!', 'う-verb: 行け / る-verb: 食べろ / する→しろ / 来る→来い; dictionary form + な = don\'t',
   'Very strong; mostly on signs, in sports, or between men. 止まれ (stop), 入るな (don\'t enter).',
@@ -369,7 +369,7 @@ G('n4-ni-tsuite', 'N について', 'about / concerning', 'N + について(の 
 G('n4-ga-suru', 'N がする', 'there is a (smell / sound / taste)', 'におい・音・味・声 + がする',
   'For senses: いいにおいがする, 変な音がした. 気がする = have a feeling.',
   [['台所からいいにおいがします。', 'There\'s a nice smell from the kitchen.'], ['外で変な音がしました。', 'There was a strange noise outside.']],
-  [C('このスープは不思議な味＿＿する。', 'が|を|に|で'), O('', '。', 'どこかで|子どもの|声が|する', 2)]),
+  [C('このスープは不思議な味＿＿する。', 'が|を|に|で'), O('', '。', 'どこかで|子どもの|声が|する', 2, '子どもの|声が|どこかで|する')]),
 
 G('n4-toka', 'N とか N とか', 'things like A and B (casual)', 'N・plain form + とか',
   'Casual version of や…など, also for actions: 映画を見るとか、買い物するとか.',
