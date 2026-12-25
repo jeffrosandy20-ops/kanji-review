@@ -10,6 +10,7 @@ import { dailyPlan, clash, freeGaps, streak, weekView, studyEvents, newQueue, is
 import { vocabQuestion, kindsFor, grammarDrill, drillCorrect, toHira } from './questions.js';
 import { buildContent, itemFor as lookup, cardId } from './content.js';
 import { makeSaver } from './saver.js';
+import { dayName } from '../next.js';
 import { expandEvents } from '../events.js';
 import { addDays, parseDate } from '../pay.js';
 
@@ -139,31 +140,30 @@ function todayScreen() {
 
   app.innerHTML = `
     <h1>Today</h1>
-    <div class="card">${slot}</div>
+    <div class="card">${slot}${hasStudyEvents ? '' : '<button id="addev" class="primary block" style="margin-top:12px">Put study time in my Schedule</button><div class="muted small center" style="margin-top:6px">Every Mon–Thu, 9:00–10:30</div>'}</div>
     <div class="card jp-motiv">
       <div class="row"><div class="grow"><div class="big-num">🔥 ${st}</div><div class="muted">study ${st === 1 ? 'day' : 'days'} in a row${doneToday ? ' · today done ✓' : ''}</div></div>
         <div class="weekdots" title="This week">${['M', 'T', 'W', 'T'].map((d, i) => `<span class="wd ${wk.dots[i] ? 'on' : ''}">${d}</span>`).join('')}${'<span class="star">★</span>'.repeat(wk.stars)}</div></div>
       <p class="muted" style="margin:10px 0 0">You can now read <b>${readableCount(jp)}</b> of ${total} N5–N2 kanji &amp; words.</p>
+      <p class="muted small" style="margin:6px 0 0">A day counts after 30 minutes, or once you've done all your reviews. Just looking around doesn't count.</p>
     </div>
     <div class="card">
-      <div class="row"><div class="grow"><b>Session timer</b><div class="muted small">Silent. Counts toward the 30 min that make a study day.</div></div>
+      <div class="row"><div class="grow"><b>Session timer</b><div class="muted small">Counts up, no sound. Stop whenever you like: every answer is saved.</div></div>
         <div class="big-num" id="jp-timer">${fmtClock(todayMs())}</div></div>
       <button id="tmr" class="block ${timer.running ? '' : 'primary'}" style="margin-top:10px">${timer.running ? 'Pause' : 'Start session'}</button>
     </div>
-    <h2>Your 90 minutes</h2>
-    <a class="card chapter" href="#jp/study/review"><span class="badge ${n.due.length ? '' : 'ok'}">${n.due.length}</span><div class="grow"><div class="name">1 · Reviews <span class="muted">~25 min</span></div><div class="muted">Old cards coming back</div></div></a>
+    <h2>${dow === 5 ? 'If you want to study today' : 'Do these in order'}</h2>
+    <a class="card chapter" href="#jp/study/review"><span class="badge ${n.due.length ? '' : 'ok'}">${n.due.length}</span><div class="grow"><div class="name">1 · Reviews <span class="muted">~25 min</span></div><div class="muted">${n.due.length ? 'Things you learned before' : 'Nothing to review right now'}</div></div></a>
     <a class="card chapter" href="#jp/study/vocab"><span class="badge ${n.vocabToday ? '' : 'ok'}">${n.vocabToday}</span><div class="grow"><div class="name">2 · New kanji &amp; words <span class="muted">~20 min</span></div><div class="muted">${n.vocabLeft} left in total</div></div></a>
     <a class="card chapter" href="#jp/study/grammar"><span class="badge ${n.grammarToday ? '' : 'ok'}">${n.grammarToday}</span><div class="grow"><div class="name">3 · New grammar <span class="muted">~15 min</span></div><div class="muted">${n.grammarLeft} of ${content.grammar.length} left</div></div></a>
     <a class="card chapter" href="#jp/reading"><span class="tile-icon">📖</span><div class="grow"><div class="name">4 · Reading <span class="muted">~30 min</span></div><div class="muted">${esc(jp.settings.book.title)}${jp.settings.book.page ? `, page ${jp.settings.book.page}` : ''}. Extra time goes here.</div></div></a>
     ${daysLeft <= FINISH_BEFORE_DAYS && daysLeft >= 0 ? `<div class="card"><b>Test in ${plural(daysLeft, 'day')}.</b> Do the official JLPT sample questions: <a class="small" href="${SAMPLE_URL}" target="_blank" rel="noopener">jlpt.jp samples</a>.</div>` : ''}
     <div class="card">
-      <div class="muted">${daysLeft >= 0 ? `${plural(daysLeft, 'day')} to the test` : '<span class="warn">The test date has passed. Set your next test date below to plan new items again.</span>'} · new material finishes by ${esc(plan.endNew)}${plan.vocabNew === 0 && n.vocabLeft ? ' · <span class="warn">many reviews due, so no new items today</span>' : ''}</div>
+      <div class="muted">${daysLeft >= 0 ? `${plural(daysLeft, 'day')} to the test` : '<span class="warn">The test date has passed. Set your next test date below to plan new items again.</span>'} · all new material done by ${dayName(plan.endNew)}${plan.vocabNew === 0 && n.vocabLeft ? ' · <span class="warn">many reviews due, so no new items today</span>' : ''}</div>
       <label for="target">Test date</label>
       <input id="target" type="date" value="${esc(jp.settings.target)}">
     </div>
-    <div class="card">${hasStudyEvents
-      ? '<span class="good">✓ Your study time (Mon–Thu 9:00–10:30) is in your Schedule.</span>'
-      : '<button id="addev" class="block">Add study time (Mon–Thu 9:00–10:30) to my Schedule</button>'}</div>`;
+    ${hasStudyEvents ? '<p class="muted small">✓ Your study time (Mon–Thu 9:00–10:30) is in your Schedule.</p>' : ''}`;
 
   app.querySelector('#tmr').onclick = () => { setTimer(!timer.running); todayScreen(); };
   app.querySelector('#target').onchange = (e) => {
@@ -194,14 +194,16 @@ function vocabScreen() {
 const gStatus = (g) => { const c = jp.cards[`g:${g.id}`]; return !c ? 'new' : c.step >= 5 ? 'known' : 'learning'; };
 
 function grammarList() {
+  const open = LEVELS.find(l => content.grammar.some(g => g.level === l && gStatus(g) === 'new'));
   app.innerHTML = `<h1>Grammar</h1>
     <a class="btn primary block" href="#jp/study/grammar">Study new grammar</a>
+    <p class="muted small">○ not studied · ◐ learning · ● known. Tap any one to read it.</p>
     ${LEVELS.map(l => {
       const list = content.grammar.filter(g => g.level === l);
       const known = list.filter(g => gStatus(g) !== 'new').length;
-      return `<h2>N${l} · ${known}/${list.length} studied</h2>` + list.map(g => `
+      return `<details class="level" ${l === open ? 'open' : ''}><summary>N${l} · ${known} of ${list.length} studied</summary>` + list.map(g => `
         <a class="card chapter" href="#jp/grammar/${esc(g.id)}"><span class="status">${{ new: '○', learning: '◐', known: '●' }[gStatus(g)]}</span>
-        <div class="grow"><div class="name jp">${esc(g.pattern)}</div><div class="muted">${esc(g.meaning)}</div></div></a>`).join('');
+        <div class="grow"><div class="name jp">${esc(g.pattern)}</div><div class="muted">${esc(g.meaning)}</div></div></a>`).join('') + '</details>';
     }).join('')}`;
 }
 
@@ -238,9 +240,9 @@ function readingScreen() {
     <h1>Reading</h1>
     <div class="card">
       <div class="row"><div class="grow"><div class="name jp" style="font-size:20px">${esc(b.title)}</div>
-        <div class="muted">${b.pages ? `Page ${b.page} of ${b.pages}` : `Page ${b.page}. Enter the total pages to see your progress.`}</div></div><div class="big-num">${b.pages ? pct + '%' : ''}</div></div>
+        <div class="muted">${b.pages ? `Page ${b.page} of ${b.pages}` : `${b.page ? `Page ${b.page}` : 'Not started yet'}`}</div></div><div class="big-num">${b.pages ? pct + '%' : ''}</div></div>
       ${b.pages ? `<div class="progress"><div style="width:${pct}%"></div></div>` : ''}
-      <details><summary class="muted small">Change book</summary>
+      <details><summary class="${b.pages ? 'muted small' : ''}">${b.pages ? 'Change book' : 'Set how many pages the book has'}</summary>
         <label for="bt">Title</label><input id="bt" value="${esc(b.title)}">
         <label for="bp">Total pages</label><input id="bp" type="number" min="0" inputmode="numeric" value="${b.pages || ''}">
         <button id="bsave" class="block" style="margin-top:10px">Save</button></details>
@@ -253,6 +255,7 @@ function readingScreen() {
       <button id="slog" class="primary block" style="margin-top:12px">Save reading session</button>
     </div>
     <h2>Add a word you couldn't read</h2>
+    <p class="muted small">It comes back in your reviews. For common words, the reading and meaning fill in by themselves.</p>
     <div class="card">
       <label for="ww">Word as written</label><input id="ww" class="jp" placeholder="e.g. 箒" autocomplete="off">
       <div class="two" style="margin-top:0"><div><label for="wr">Reading</label><input id="wr" class="jp" placeholder="ほうき" autocomplete="off"></div>
@@ -322,7 +325,8 @@ function study(mode) {
   setTimer(true);
 
   const finish = () => {
-    if (dueIds(jp, Date.now()).filter(id => itemFor(id)).length === 0) update(markCleared(jp, today));
+    // Opening an empty review doesn't make it a study day.
+    if (done > 0 && dueIds(jp, Date.now()).filter(id => itemFor(id)).length === 0) update(markCleared(jp, today));
     flush();
     const extra = mode === 'review' ? '' : `<button id="more" class="block">5 more</button>`;
     app.innerHTML = `<section class="card hero"><div class="count">${total ? '✓' : '—'}</div>

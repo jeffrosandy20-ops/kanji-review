@@ -4,6 +4,7 @@
 //  #schedule/money[/<year>]  yearly income tracker    #schedule/settings         pay settings + import/export
 import { PERIODS, validateEvent, expandEvents, shiftsFrom, newId, cleanEvent, parseTime } from './events.js';
 import { shiftPay, weekHours, monthSummary, yearTracker, rateFor, addDays, mondayOf, parseDate, toMin, jobFor, jobKey, dayPay, slipTotals } from './pay.js';
+import { slipDue, monthName, dayName } from './next.js';
 import { cleanJobs, cleanSlip, cleanSlips, SLIP_FIELDS } from './data.js';
 
 const app = document.getElementById('app');
@@ -60,8 +61,14 @@ function nav(active) {
   const tab = (key, href, label) => `<a class="tab ${active === key ? 'on' : ''}" href="${href}">${label}</a>`;
   return `<nav class="tabs">
     ${tab('week', '#schedule', 'Week')}${tab('month', `#schedule/month/${t.slice(0, 7)}`, 'Month')}
-    ${tab('money', '#schedule/money', 'Money')}${tab('settings', '#schedule/settings', '⚙')}
-  </nav>`;
+    ${tab('money', '#schedule/money', 'Income')}${tab('settings', '#schedule/settings', 'Settings')}
+  </nav>${['week', 'month'].includes(active) ? slipBanner() : ''}`;
+}
+
+// A payslip that has arrived is offered here, whichever week or month is open.
+function slipBanner() {
+  const due = slipDue(data.events.list(), settings(), todayTokyo());
+  return due ? `<a class="card chapter next" href="#schedule/slip/${due.month}"><span class="next-icon">🧾</span><div class="grow"><div class="name">Enter your payslip</div><div class="muted">Paid ${dayName(due.payday)}, for work in ${monthName(due.month)}</div></div><span class="muted">›</span></a>` : '';
 }
 
 function capBar(hours) {
@@ -180,7 +187,7 @@ function slipCard(sum, m) {
     if (!sum.shifts) return '';
     const paid = `${dayLabel(sum.payday)} ${sum.payday.slice(0, 4)}`;
     // The slip for this month's work only exists from its payday on.
-    if (todayTokyo() < sum.payday) return `<p class="muted small">The payslip for ${monthLabel(m)} work comes on ${paid}. Enter it here then.</p>`;
+    if (todayTokyo() < sum.payday) return `<p class="muted small">The payslip for ${monthLabel(m)} work comes on ${paid}. The start screen will remind you.</p>`;
     return `<p><a class="btn block" href="#schedule/slip/${m}">Enter the payslip for ${monthLabel(m)} work (paid ${paid})</a></p>`;
   }
   const t = slipTotals(slip);
@@ -216,13 +223,13 @@ function renderSlip(month) {
   const cur = settings().slips[m] || {};
   const f = (k, label, step = '1') => `<div><label for="sl-${k}">${label}</label><input id="sl-${k}" name="${k}" type="number" inputmode="decimal" min="0" step="${step}" value="${cur[k] ?? ''}"></div>`;
   app.innerHTML = `<h1>Payslip · ${monthLabel(m)} work</h1>
-    <p class="muted small">Type the numbers from the slip (給与支払明細書) for work done in ${monthLabel(m)}.</p>
+    <p class="muted small">Copy these numbers from the slip (給与支払明細書). The hours are in its memo part. Leave a box empty if it isn't on the slip.</p>
     <form id="slf" novalidate>
       <div class="two">
-        ${f('regular', '通常 hours (memo)', '0.25')}${f('prep', '仕込 hours (memo)', '0.25')}
-        ${f('days', '出勤 days', '0.5')}${f('base', '基本給 ¥')}
-        ${f('extra', 'Other taxable ¥ (調整手当, 特別休日手当, ヘルプ, 紹介料 …)')}${f('transport', 'Transport ¥ (all 非課税 交通)')}
-        ${f('meal', '食事代控除 ¥')}${f('net', '差引支給額 ¥')}
+        ${f('regular', '通常 (normal hours)', '0.25')}${f('prep', '仕込 (prep hours)', '0.25')}
+        ${f('days', '出勤 (days worked)', '0.5')}${f('base', '基本給 (base pay) ¥')}
+        ${f('extra', 'Extra pay ¥, added up (調整手当, 特別休日手当, ヘルプ, 紹介料 …)')}${f('transport', '非課税 交通 (transport) ¥, added up')}
+        ${f('meal', '食事代控除 (meals) ¥')}${f('net', '差引支給額 (paid to you) ¥')}
       </div>
       <label for="sl-note">Note</label><input id="sl-note" name="note" value="${esc(cur.note || '')}" autocomplete="off">
       <p id="slerr" class="err" role="alert"></p>
@@ -235,7 +242,7 @@ function renderSlip(month) {
     e.preventDefault();
     const raw = Object.fromEntries(SLIP_FIELDS.map(k => [k, form[k].value === '' ? 0 : Number(form[k].value)]));
     const c = cleanSlip({ ...raw, note: form.note.value });
-    if (!c || !c.net) { app.querySelector('#slerr').textContent = 'Fill in at least 差引支給額; no negative numbers.'; return; }
+    if (!c || !c.net) { app.querySelector('#slerr').textContent = 'Fill in at least 差引支給額 (paid to you). Numbers can\'t be negative.'; return; }
     data.settings.set({ ...settings(), slips: { ...settings().slips, [m]: c } });
     location.hash = `#schedule/month/${m}`;
   };

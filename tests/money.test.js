@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_MONEY, floorK, splitK, planMonth, planChain, planMonthFor, workMonthFor, moneyNow, addSpend, activeSpends } from '../js/money.js';
+import { DEFAULT_MONEY, floorK, splitK, planMonth, planChain, planMonthFor, workMonthFor, moneyNow, addSpend, activeSpends, fixBalances } from '../js/money.js';
 
 // Made-up example settings (the owner's real numbers stay out of this public repo).
 const M = {
@@ -205,4 +205,16 @@ test('withMoneyDefaults keeps good spends and drops junk', () => {
   assert.deepEqual(withMoneyDefaults({ spends: [good, null, { ...good, pot: 'x' }, { ...good, amount: '9' }, 3] }).spends, [good]);
   assert.deepEqual(withMoneyDefaults({ spends: 'no' }).spends, []);
   assert.equal(withMoneyDefaults({ start: { ...S.start, at: 9 } }).start.at, 9);
+});
+
+test('fixBalances: "already moved?" decides where the plan continues', () => {
+  const vals = { emergency: 1, buffer: 2, nisa: 3, fun: 4 };
+  const c = { ...S, months: { '2030-01': { confirmed: true, payUsed: 100000, allowanceUsed: 0 } } };
+  const yes = fixBalances(c, vals, { today: '2030-01-10', moved: true, at: 9 });
+  assert.equal(yes.start.month, '2030-02');
+  assert.deepEqual(moneyNow(yes, est).balances, vals);
+  const no = fixBalances(c, vals, { today: '2029-12-26', moved: false, at: 9 });
+  assert.equal(no.start.month, '2030-01');
+  assert.equal(no.months['2030-01'].confirmed, undefined);
+  assert.deepEqual(moneyNow(no, est).balances, vals);
 });

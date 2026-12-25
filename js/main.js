@@ -2,6 +2,7 @@
 import { createData } from './data.js';
 import { FIREBASE_CONFIG } from './firebase-config.js';
 import { mountKanji, routeKanji } from './app.js';
+import { nextSteps, backLink } from './next.js';
 
 const app = document.getElementById('app');
 const brand = document.querySelector('.brand');
@@ -26,6 +27,11 @@ function setBrand(tool) {
     : tool === 'jp' ? 'Japanese' : tool === 'schedule' ? 'Schedule' : tool === 'money' ? 'Money plan' : 'My Tools';
   brand.setAttribute('href', '#hub');
   // Inside a tool, show a clear way back to the start screen.
+  const [href, label] = backLink(location.hash.slice(1).split('/'));
+  if (label !== 'Menu') brand.textContent = ''; // the back button and the page title already say where you are
+  menuBtn.setAttribute('href', href);
+  menuBtn.setAttribute('aria-label', `Back to ${label}`);
+  menuBtn.textContent = `‹ ${label}`;
   menuBtn.classList.toggle('hidden', !['kanji', 'jp', 'schedule', 'money'].includes(tool) || !user);
 }
 
@@ -56,14 +62,21 @@ function notAllowed() {
   app.querySelector('#out').onclick = () => data.signOut();
 }
 
+const todayTokyo = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tokyo' }).format(new Date());
+
 function hub() {
   setBrand('hub');
+  const steps = nextSteps({ today: todayTokyo(), events: data.events.list(), settings: data.settings.get(), money: data.money.get(), jp: data.jp.get() });
   app.innerHTML = `
     <h1>Hi${user.name && data.mode === 'cloud' ? `, ${esc(user.name.split(' ')[0])}` : ''}</h1>
+    <h2>Next</h2>
+    ${steps.map(s => `<a class="card chapter next" href="${esc(s.href)}"><span class="next-icon">${s.icon}</span><div class="grow"><div class="name">${esc(s.title)}</div><div class="muted">${esc(s.text)}</div></div><span class="muted">›</span></a>`).join('')
+      || '<p class="card">✓ Nothing is waiting here. You can rest.</p>'}
+    <h2>My tools</h2>
     <div class="tiles">
-      <a class="tile" href="#jp"><span class="tile-icon jp">日本語</span><span>Japanese</span></a>
-      <a class="tile" href="#schedule"><span class="tile-icon">📅</span><span>Schedule</span></a>
-      <a class="tile" href="#money"><span class="tile-icon">💴</span><span>Money plan</span></a>
+      <a class="tile" href="#jp"><span class="tile-icon jp">日本語</span><span>Japanese</span><span class="muted small">Study for N2</span></a>
+      <a class="tile" href="#schedule"><span class="tile-icon">📅</span><span>Schedule</span><span class="muted small">Classes, shifts, pay</span></a>
+      <a class="tile" href="#money"><span class="tile-icon">💴</span><span>Money plan</span><span class="muted small">Savings and budget</span></a>
     </div>
     ${data.mode === 'cloud'
       ? `<p class="muted center">Synced to your Google account. <button id="out" class="link">Sign out</button></p>`
@@ -117,5 +130,7 @@ function loadFailed() {
 }
 
 data.onError((msg) => (msg === 'not-allowed' ? notAllowed() : msg === 'load-failed' ? loadFailed() : toast(msg)));
+const onHub = () => { if (user && ['', '#hub'].includes(location.hash)) hub(); };
+for (const store of [data.events, data.settings, data.money, data.jp]) store.onChange(onHub);
 window.addEventListener('hashchange', route);
 app.innerHTML = '<p class="muted center" style="margin-top:40px">Loading…</p>';

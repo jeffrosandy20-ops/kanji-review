@@ -84,7 +84,7 @@ export function planMonth({ payYen, allowanceYen, foodLeft = 0, utilLeft = 0, fu
   };
 }
 
-const nextMonth = (m) => {
+export const nextMonth = (m) => {
   const [y, mo] = m.split('-').map(Number);
   return mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, '0')}`;
 };
@@ -145,6 +145,18 @@ export function moneyNow(money, estimatesUntil) {
     balances[p] = Math.max(0, (Number(base[p]) || 0) - later.reduce((t, s) => t + (s.pot === p ? s.amount : 0), 0));
   }
   return { lastConfirmed: last, balances };
+}
+
+// Type in what you really have. moved = this plan month's money is already in those numbers,
+// so the plan continues from the month after it.
+export function fixBalances(money, vals, { today, moved, at }) {
+  const now = planMonthFor(today), month = moved ? nextMonth(now) : now;
+  const months = Object.fromEntries(Object.entries(money.months).map(([m, r]) => {
+    if (m < month) return [m, r];
+    const { confirmed, payUsed, allowanceUsed, ...rest } = r;
+    return [m, rest];
+  }));
+  return { ...money, months, start: { month, ...vals, at } };
 }
 
 // Record money used from a pot. Returns {money} or {error: 'pot' | 'amount' | 'short'}.
