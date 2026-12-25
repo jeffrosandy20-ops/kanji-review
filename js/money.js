@@ -17,9 +17,11 @@ export const DEFAULT_MONEY = {
   bufferOverflow: { emergency: 50, nisa: 50 },
   emergencyOverflow: { nisa: 50, fun: 50 },
   accounts: { food: 'Cash', fun: 'Cash', emergency: 'Savings', nisa: 'Investment account', buffer: 'Savings' },
-  start: null, // {month:'YYYY-MM', emergency, buffer, nisa, fun}
+  start: null, // {month:'YYYY-MM', emergency, buffer, nisa, fun, at?: ms when typed in}
   months: {},  // {'YYYY-MM': {payActual?, allowanceActual?, foodLeft?, utilLeft?, funLeft?, confirmed?, payUsed?, allowanceUsed?}}
+  spends: [],  // money used from a saved pot: {id, at (ms), date, pot, amount, note, after: last confirmed month then, or ''}
 };
+export const SAVED_POTS = ['buffer', 'emergency', 'fun', 'nisa']; // pots that keep a balance
 
 export const floorK = (n) => (Number.isFinite(n) && n > 0 ? Math.floor(n / 1000) * 1000 : 0);
 
@@ -91,6 +93,9 @@ export const prevMonth = (m) => {
   return mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, '0')}`;
 };
 
+// Money used since the starting balances were typed in (older uses are already in those numbers).
+export const activeSpends = (money) => (money.spends || []).filter(s => !(money.start?.at >= s.at));
+
 // Plans from the start month up to `until`, each month starting from the previous month's balances.
 // estimates: {'YYYY-MM': {pay, allowance, paySlip?}} used when no actual number was entered.
 export function planChain(money, months, estimates, until) {
@@ -100,6 +105,13 @@ export function planChain(money, months, estimates, until) {
     emergency: Number(money.start.emergency) || 0, buffer: Number(money.start.buffer) || 0,
     nisa: Number(money.start.nisa) || 0, fun: Number(money.start.fun) || 0,
   };
+  const spends = activeSpends(money);
+  const take = (from, list) => {
+    const b = { ...from };
+    for (const s of list) b[s.pot] = Math.max(0, b[s.pot] - s.amount);
+    return b;
+  };
+  bal = take(bal, spends.filter(s => s.after < money.start.month));
   for (let m = money.start.month; m <= until; m = nextMonth(m)) {
     const rec = months[m] || {};
     const est = estimates[m] || {};
@@ -111,10 +123,38 @@ export function planChain(money, months, estimates, until) {
     const payIsEstimate = payIsEstimate0 && !payFromSlip;
     const [allowanceYen, allowanceIsEstimate] = pick(rec.allowanceUsed, rec.allowanceActual, est.allowance);
     const plan = planMonth({ payYen, allowanceYen, foodLeft: rec.foodLeft, utilLeft: rec.utilLeft, funLeft: rec.funLeft, funUsed: rec.funUsed, balances: bal, settings: money });
-    out[m] = { ...plan, month: m, payYen, allowanceYen, payIsEstimate, payFromSlip, allowanceIsEstimate, confirmed: !!rec.confirmed, balancesBefore: bal };
+    const here = spends.filter(s => s.after === m);
+    plan.after = take(plan.after, here);
+    const used = Object.fromEntries(SAVED_POTS.map(p => [p, here.reduce((t, s) => t + (s.pot === p ? s.amount : 0), 0)]));
+    out[m] = { ...plan, used, month: m, payYen, allowanceYen, payIsEstimate, payFromSlip, allowanceIsEstimate, confirmed: !!rec.confirmed, balancesBefore: bal };
     bal = plan.after;
   }
   return out;
+}
+
+// What each saved pot holds right now: the last confirmed month's result (or the starting
+// balances) minus everything used. estimatesUntil(month) gives planChain's estimates.
+export function moneyNow(money, estimatesUntil) {
+  const { month, ...st } = money.start;
+  const confirmed = Object.keys(money.months).filter(m => m >= month && money.months[m]?.confirmed).sort();
+  const last = confirmed[confirmed.length - 1] || '';
+  const base = last ? planChain(money, money.months, estimatesUntil(last), last)[last].after : st;
+  const later = activeSpends(money).filter(s => !last || s.after > last);
+  const balances = {};
+  for (const p of ['emergency', 'buffer', 'nisa', 'fun']) {
+    balances[p] = Math.max(0, (Number(base[p]) || 0) - later.reduce((t, s) => t + (s.pot === p ? s.amount : 0), 0));
+  }
+  return { lastConfirmed: last, balances };
+}
+
+// Record money used from a pot. Returns {money} or {error: 'pot' | 'amount' | 'short'}.
+export function addSpend(money, { pot, amount, note = '' }, estimatesUntil, { id, at, date }) {
+  if (!SAVED_POTS.includes(pot)) return { error: 'pot' };
+  if (!Number.isInteger(amount) || amount <= 0) return { error: 'amount' };
+  const now = moneyNow(money, estimatesUntil);
+  if (amount > now.balances[pot]) return { error: 'short' };
+  const spend = { id, at, date, pot, amount, note: String(note).trim(), after: now.lastConfirmed };
+  return { money: { ...money, spends: [...(money.spends || []), spend] } };
 }
 
 // Around the 25th you plan next month; early in the month you look at the current one.

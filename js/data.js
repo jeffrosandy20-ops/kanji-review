@@ -7,7 +7,7 @@ import { loadState, saveState, emptyState, STORAGE_KEY } from './store.js';
 import { chapterDocs, stateFromChapterDocs, diffDocs, mergeKanji, scheduleUploads } from './cloud.js';
 import { cleanEvent } from './events.js';
 import { DEFAULT_SETTINGS } from './pay.js';
-import { DEFAULT_MONEY } from './money.js';
+import { DEFAULT_MONEY, SAVED_POTS } from './money.js';
 import { cleanJp, jpDocs, jpFromDocs } from './jp/progress.js';
 
 const SDK = 'https://www.gstatic.com/firebasejs/13.5.0';
@@ -80,6 +80,8 @@ export function withMoneyDefaults(m) {
     accounts: { ...DEFAULT_MONEY.accounts, ...obj(src.accounts) },
     start: src.start && typeof src.start === 'object' ? src.start : null,
     months: obj(src.months),
+    spends: (Array.isArray(src.spends) ? src.spends : []).filter(s => s && typeof s === 'object' && typeof s.id === 'string'
+      && SAVED_POTS.includes(s.pot) && Number.isFinite(s.amount) && s.amount > 0 && Number.isFinite(s.at) && typeof s.after === 'string'),
   };
 }
 

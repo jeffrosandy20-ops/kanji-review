@@ -1,7 +1,7 @@
 // Money plan tool UI. Screens:
 //  #money[/<YYYY-MM>]   plan for a month (default: next month from the 15th)
 //  #money/setup         starting balances      #money/settings   split, caps, fixed costs…
-import { POTS, floorK, planChain, planMonthFor, workMonthFor, prevMonth } from './money.js';
+import { POTS, SAVED_POTS, activeSpends, addSpend, moneyNow, floorK, planChain, planMonthFor, workMonthFor, prevMonth } from './money.js';
 import { expandEvents, shiftsFrom } from './events.js';
 import { monthSummary, addDays } from './pay.js';
 import { todayTokyo } from './schedule.js';
@@ -70,12 +70,73 @@ function keepFocus(fn) {
   if (id) { const el = document.getElementById(id); if (el) { el.focus(); try { el.setSelectionRange(el.value.length, el.value.length); } catch { /* number inputs */ } } }
 }
 
+// ---------- what you have now + "I used money" ----------
+const USE_LABEL = { ...POT_LABEL, fun: 'Fun savings', nisa: 'NISA' };
+const estUntil = (m) => estimates(money().start.month, m);
+let form = null; // {pot, amount, note, error} while the "I used money" form is open
+
+function nowCard() {
+  const m = money(), now = moneyNow(m, estUntil);
+  const uses = activeSpends(m).sort((a, b) => b.at - a.at);
+  const row = (s) => `<div class="row use"><span class="grow">${esc(USE_LABEL[s.pot])}${s.note ? ` · ${esc(s.note)}` : ''}<br><span class="muted small">${esc(s.date)}</span></span><b>−${yen(s.amount)}</b>
+    <button type="button" class="link" data-undo="${esc(s.id)}" aria-label="Undo ${yen(s.amount)} from ${esc(USE_LABEL[s.pot])}">Undo</button></div>`;
+  return `<section class="card">
+    <h2>What you have now</h2>
+    ${SAVED_POTS.map(p => `<div class="row" style="margin:6px 0"><span class="grow">${USE_LABEL[p]}</span><b id="now-${p}">${yen(now.balances[p])}</b></div>`).join('')}
+    <p class="muted small">${now.lastConfirmed ? `Includes ${monthLabel(now.lastConfirmed)}.` : 'From your starting balances.'} A new month is added when you tap Confirm.</p>
+    ${form ? `<form id="usef" class="form">
+      <label for="usepot">Which money did you use?</label>
+      <select id="usepot">${SAVED_POTS.map(p => `<option value="${p}" ${form.pot === p ? 'selected' : ''}>${USE_LABEL[p]} (${yen(now.balances[p])})</option>`).join('')}</select>
+      <label for="useamt">How much? (¥)</label>
+      <input id="useamt" class="amt" inputmode="numeric" autocomplete="off" placeholder="15000" value="${esc(form.amount)}">
+      <label for="usenote">What for? (optional)</label>
+      <input id="usenote" autocomplete="off" maxlength="60" value="${esc(form.note)}">
+      <p class="bad small" role="alert">${esc(form.error)}</p>
+      <button class="primary block">Save</button>
+      <button type="button" id="usecancel" class="block" style="margin-top:8px">Cancel</button>
+    </form>` : '<button type="button" id="useopen" class="primary block">I used money</button>'}
+    ${uses.length ? `<details id="uselist"><summary>Money you used (${uses.length})</summary>${uses.map(row).join('')}</details>` : ''}
+  </section>`;
+}
+
+function wireNowCard(redraw) {
+  const $ = (s) => app.querySelector(s);
+  $('#useopen')?.addEventListener('click', () => { form = { pot: 'buffer', amount: '', note: '', error: '' }; redraw(); $('#useamt').focus(); });
+  $('#usecancel')?.addEventListener('click', () => { form = null; redraw(); });
+  for (const [id, key] of [['usepot', 'pot'], ['useamt', 'amount'], ['usenote', 'note']]) {
+    $('#' + id)?.addEventListener('input', (e) => { form[key] = e.target.value; });
+  }
+  $('#usef')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const at = Date.now(), { pot, note } = form, amount = num(form.amount.trim());
+    const r = addSpend(money(), { pot, amount, note }, estUntil, { id: `u${at.toString(36)}${Math.random().toString(36).slice(2, 6)}`, at, date: todayTokyo() });
+    if (r.error) {
+      form.error = r.error === 'short' ? `You only have ${yen(moneyNow(money(), estUntil).balances[pot])} there. Pick another one or check the amount.` : 'Type a whole number like 15000.';
+      redraw();
+      return;
+    }
+    form = null;
+    save(r.money);
+    redraw();
+    toast(`${yen(amount)} taken from ${USE_LABEL[pot]}`);
+  });
+  app.querySelectorAll('[data-undo]').forEach(b => b.addEventListener('click', () => {
+    const m = money(), s = m.spends.find(x => x.id === b.dataset.undo);
+    if (!s || !confirm(`Put ${yen(s.amount)} back into ${USE_LABEL[s.pot]}?`)) return;
+    save({ ...m, spends: m.spends.filter(x => x.id !== s.id) });
+    redraw();
+  }));
+}
+
 // ---------- plan screen ----------
 function renderPlan(monthParam) {
   const m0 = money();
   if (!m0.start) { renderSetup(); return; }
   const month = MONTH_RE.test(monthParam || '') ? monthParam : planMonthFor(todayTokyo());
+  const listOpen = !!app.querySelector('#uselist')?.open;
+  const redraw = () => renderPlan(monthParam);
   const head = `${nav('plan', month)}
+    ${nowCard()}
     <div class="row navrow">
       <a class="btn" href="#money/${prevMonth(month)}" aria-label="Previous month">‹</a>
       <div class="grow center"><b>${monthLabel(month)} plan</b></div>
@@ -84,6 +145,7 @@ function renderPlan(monthParam) {
   if (month < m0.start.month) {
     app.innerHTML = `${head}<p class="muted center">Your plan starts in ${monthLabel(m0.start.month)}.</p>
       <a class="btn block" href="#money/${m0.start.month}">Go to ${monthLabel(m0.start.month)}</a>`;
+    wireNowCard(redraw);
     return;
   }
   const chain = planChain(m0, m0.months, estimates(m0.start.month, month), month);
@@ -129,7 +191,7 @@ function renderPlan(monthParam) {
         <div><label for="foodLeft">Food money</label>${field('foodLeft', rec.foodLeft, '0')}</div>
         <div><label for="utilLeft">Utilities money</label>${field('utilLeft', rec.utilLeft, '0')}</div>
         <div><label for="funLeft">Fun money (saved)</label>${field('funLeft', rec.funLeft, '0')}</div>
-        <div><label for="funUsed">Spent from fun savings</label>${field('funUsed', rec.funUsed, '0')}</div>
+        ${rec.funUsed ? `<div><label for="funUsed">Spent from fun savings</label>${field('funUsed', rec.funUsed, '0')}</div>` : ''}
       </div>
       <p class="muted small">Food and utilities leftovers go to the buffer${p.leftovers ? ` (+${k(p.leftovers)})` : ''}.</p>
     </section>
@@ -145,10 +207,10 @@ function renderPlan(monthParam) {
 
     <section class="card">
       <h2>Balances after this month</h2>
-      ${balRow('Emergency fund', b.emergency, a.emergency, caps.emergency)}
-      ${balRow('Buffer', b.buffer, a.buffer, caps.buffer)}
-      ${balRow('NISA', b.nisa, a.nisa)}
-      ${balRow('Fun savings', b.fun, a.fun)}
+      ${balRow('Emergency fund', b.emergency, a.emergency, caps.emergency, p.used.emergency)}
+      ${balRow('Buffer', b.buffer, a.buffer, caps.buffer, p.used.buffer)}
+      ${balRow('NISA', b.nisa, a.nisa, 0, p.used.nisa)}
+      ${balRow('Fun savings', b.fun, a.fun, 0, p.used.fun)}
       ${yearEnd ? `<p class="warn small">Fun savings ${k(a.fun)} — spend it before the year ends.</p>` : ''}
     </section>
 
@@ -157,6 +219,9 @@ function renderPlan(monthParam) {
       : `<button id="confirm" class="primary block" ${allowanceMissing ? 'disabled' : ''}>Confirm ${monthLabel(month).split(' ')[0]}</button>
          <p class="muted small center">Confirming locks this month's numbers so later months build on them.</p>`}`;
   });
+
+  wireNowCard(redraw);
+  if (listOpen && app.querySelector('#uselist')) app.querySelector('#uselist').open = true;
 
   const setRec = (patch) => {
     const cur = money();
@@ -180,10 +245,11 @@ function renderPlan(monthParam) {
   app.querySelector('#unconfirm')?.addEventListener('click', () => setRec({ confirmed: undefined, payUsed: undefined, allowanceUsed: undefined }));
 }
 
-function balRow(label, before, after, cap) {
+function balRow(label, before, after, cap, used = 0) {
   const pct = cap ? Math.min(100, Math.round((after / cap) * 100)) : 0;
   return `<div class="bal">
     <div class="row"><span class="grow">${label}</span><span class="muted small">${k(before)} →</span>&nbsp;<b>${k(after)}</b>${cap ? `<span class="muted small">&nbsp;/ ${k(cap)}</span>` : ''}</div>
+    ${used ? `<div class="muted small">You used ${yen(used)} from it</div>` : ''}
     ${cap ? `<div class="meter"><div class="${after >= cap ? 'good' : 'warn'}" style="width:${pct}%"></div></div>` : ''}
   </div>`;
 }
@@ -228,6 +294,7 @@ function renderSetup() {
     <h1>Starting balances</h1>
     ${money().fixedCosts.length ? '' : `<p class="warn small">No fixed costs set yet: import your settings file below, or set them in ⚙.</p>`}
     <p class="muted">Type what you have now. Each confirmed month builds on these.</p>
+    ${activeSpends(m0).length ? '<p class="muted small">Money you logged as used is counted as already taken out of the numbers you type here.</p>' : ''}
     <form id="stf" class="card form">
       <label for="smonth">First month to plan</label>
       <input id="smonth" type="month" value="${esc(st.month)}" required>
@@ -253,7 +320,10 @@ function renderSetup() {
       vals[key] = v;
     }
     if (!MONTH_RE.test(month)) { app.querySelector('#serr').textContent = 'Pick the first month.'; return; }
-    save({ ...money(), start: { month, ...vals } });
+    // Saving without changing anything keeps the logged uses counting.
+    const old = money().start;
+    const same = old && old.month === month && Object.keys(vals).every(key => (Number(old[key]) || 0) === vals[key]);
+    save({ ...money(), start: same ? old : { month, ...vals, at: Date.now() } });
     location.hash = `#money/${month}`;
   };
 }

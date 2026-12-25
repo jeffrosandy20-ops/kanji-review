@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_MONEY, floorK, splitK, planMonth, planChain, planMonthFor, workMonthFor } from '../js/money.js';
+import { DEFAULT_MONEY, floorK, splitK, planMonth, planChain, planMonthFor, workMonthFor, moneyNow, addSpend, activeSpends } from '../js/money.js';
 
 // Made-up example settings (the owner's real numbers stay out of this public repo).
 const M = {
@@ -150,4 +150,59 @@ test('a payslip in the estimates counts as actual pay', () => {
   const typed = planChain(m, { '2027-01': { payActual: 45000 } }, { '2027-01': { pay: 50000, allowance: 60000, paySlip: true } }, '2027-01');
   assert.equal(typed['2027-01'].payYen, 45000); // a number typed in the money plan still wins
   assert.equal(typed['2027-01'].payFromSlip, false);
+});
+
+// ---------- "I used money" ----------
+const S = { ...M, start: { month: '2030-01', emergency: 100000, buffer: 40000, nisa: 0, fun: 10000 }, months: {} };
+const est1 = { '2030-01': { pay: 100000, allowance: 0 }, '2030-02': { pay: 100000, allowance: 0 }, '2030-03': { pay: 100000, allowance: 0 } };
+const est = (m) => est1;
+
+test('moneyNow: starting balances until a month is confirmed, then that month\'s result', () => {
+  assert.deepEqual(moneyNow(S, est), { lastConfirmed: '', balances: { emergency: 100000, buffer: 40000, nisa: 0, fun: 10000 } });
+  const c = { ...S, months: { '2030-01': { confirmed: true, payUsed: 100000, allowanceUsed: 0 } } };
+  const now = moneyNow(c, est);
+  assert.equal(now.lastConfirmed, '2030-01');
+  assert.deepEqual(now.balances, planChain(c, c.months, est1, '2030-01')['2030-01'].after);
+});
+
+test('addSpend lowers that pot now and in the next plan, and leaves the others alone', () => {
+  const r = addSpend(S, { pot: 'buffer', amount: 15000, note: 'bike' }, est, { id: 'a', at: 5, date: '2030-01-10' });
+  assert.equal(r.error, undefined);
+  assert.deepEqual(moneyNow(r.money, est).balances, { emergency: 100000, buffer: 25000, nisa: 0, fun: 10000 });
+  assert.equal(planChain(r.money, {}, est1, '2030-01')['2030-01'].balancesBefore.buffer, 25000);
+  assert.deepEqual(S.spends, []);
+});
+
+test('money used after a confirmed month comes off that month\'s result and carries on', () => {
+  const c = { ...S, months: { '2030-01': { confirmed: true, payUsed: 100000, allowanceUsed: 0 } } };
+  const before = moneyNow(c, est).balances;
+  const m = addSpend(c, { pot: 'buffer', amount: 1234 }, est, { id: 'a', at: 5, date: '2030-01-10' }).money;
+  const chain = planChain(m, m.months, est1, '2030-02');
+  assert.equal(chain['2030-01'].after.buffer, before.buffer - 1234);
+  assert.equal(chain['2030-01'].used.buffer, 1234);
+  assert.equal(chain['2030-02'].balancesBefore.buffer, before.buffer - 1234);
+  // un-confirming January keeps the spend counted
+  assert.equal(moneyNow({ ...m, months: {} }, est).balances.buffer, 40000 - 1234);
+});
+
+test('addSpend refuses bad amounts, unknown pots and more than the pot holds', () => {
+  const meta = { id: 'a', at: 5, date: '2030-01-10' };
+  for (const amount of [0, -5, NaN, 1.5]) assert.equal(addSpend(S, { pot: 'buffer', amount }, est, meta).error, 'amount');
+  assert.equal(addSpend(S, { pot: 'food', amount: 100 }, est, meta).error, 'pot');
+  assert.equal(addSpend(S, { pot: 'buffer', amount: 40001 }, est, meta).error, 'short');
+  assert.ok(addSpend(S, { pot: 'buffer', amount: 40000 }, est, meta).money);
+});
+
+test('typing new starting balances does not subtract older spends again', () => {
+  const m = addSpend(S, { pot: 'buffer', amount: 15000 }, est, { id: 'a', at: 5, date: '2030-01-10' }).money;
+  const reset = { ...m, start: { month: '2030-02', emergency: 1000, buffer: 25000, nisa: 0, fun: 0, at: 9 } };
+  assert.equal(moneyNow(reset, est).balances.buffer, 25000);
+  assert.equal(activeSpends(reset).length, 0);
+});
+
+test('withMoneyDefaults keeps good spends and drops junk', () => {
+  const good = { id: 'a', at: 5, date: '2030-01-10', pot: 'buffer', amount: 100, note: '', after: '' };
+  assert.deepEqual(withMoneyDefaults({ spends: [good, null, { ...good, pot: 'x' }, { ...good, amount: '9' }, 3] }).spends, [good]);
+  assert.deepEqual(withMoneyDefaults({ spends: 'no' }).spends, []);
+  assert.equal(withMoneyDefaults({ start: { ...S.start, at: 9 } }).start.at, 9);
 });
