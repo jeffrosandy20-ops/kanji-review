@@ -221,9 +221,15 @@ function slipCard(sum, m) {
 function renderSlip(month) {
   const m = /^\d{4}-(0[1-9]|1[0-2])$/.test(month || '') ? month : todayTokyo().slice(0, 7);
   const cur = settings().slips[m] || {};
+  const sum = monthSummary(shiftsBetween(`${m}-01`, `${m}-31`), settings(), m, 'main');
+  const hrs = (min) => Math.round(min / 60 * 100) / 100;
+  const own = sum.shifts
+    ? `If it is empty, use your own hours. Your Schedule says ${hrs(sum.businessMin)} 通常 and ${hrs(sum.prepMin)} 仕込. After you save, the site checks them against the pay.`
+    : 'If it is empty, use the hours you wrote down yourself.';
   const f = (k, label, step = '1') => `<div><label for="sl-${k}">${label}</label><input id="sl-${k}" name="${k}" type="number" inputmode="decimal" min="0" step="${step}" value="${cur[k] ?? ''}"></div>`;
   app.innerHTML = `<h1>Payslip · ${monthLabel(m)} work</h1>
-    <p class="muted small">Copy these numbers from the slip (給与支払明細書). The hours are in its memo part. Leave a box empty if it isn't on the slip.</p>
+    <p class="muted small">Copy these numbers from the slip (給与支払明細書). Leave a box empty if it isn't on the slip.</p>
+    <p class="muted small"><b>Hours:</b> look in the memo part at the bottom. ${own}</p>
     <form id="slf" novalidate>
       <div class="two">
         ${f('regular', '通常 (normal hours)', '0.25')}${f('prep', '仕込 (prep hours)', '0.25')}
