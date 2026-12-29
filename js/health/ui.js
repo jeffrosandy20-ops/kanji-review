@@ -4,7 +4,7 @@
 //  #health/shop       shopping list                           #health/week      dinners + how the week went
 //  #health/settings   your details and wake-up time
 import { FOODS, ING, SECTIONS } from './foods.js';
-import { clock, hours, bedDate, tonightDate, eatDate, sleepMin, tonight, needs, staffMeals, dayTotals, allRecipes, recipe, dinnerRoom, planWeek, swapDinner, setDinner, dinnerOn, eaten, shoppingList, weekLook, sleepFeel, amount, spoon } from './plan.js';
+import { clock, hours, bedDate, tonightDate, eatDate, sleepMin, tonight, needs, staffMeals, dayTotals, allRecipes, recipe, dinnerRoom, planWeek, swapDinner, setDinner, dinnerOn, eaten, shoppingList, weekLook, sleepFeel, measure, dryRice } from './plan.js';
 import { expandEvents, parseTime, newId } from '../events.js';
 import { addDays, parseDate, toMin } from '../pay.js';
 import { planChain } from '../money.js';
@@ -215,13 +215,14 @@ function recipeScreen(id) {
   const h = state(), r = recipe(h.main, id);
   if (!r) { location.replace('#health/cook'); return; }
   const d = eatDate(today(), nowMin()), hidden = h.main.hidden.includes(id);
-  const fmt = ([i, g]) => { const x = ING[i]; return `<tr><td>${x.name} <span class="muted jp">${x.jp}</span></td><td>${i === 'rice' ? `${g} g` : x.section === 'home' ? spoon(x, g) : x.piece && g % x.piece ? `${g} g` : amount(x, g)}</td></tr>`; };
+  const fmt = ([i, g]) => { const x = ING[i]; return `<tr><td>${x.name} <span class="muted jp">${x.jp}</span></td><td>${measure(x, g)}</td></tr>`; };
+  const rice = r.ing.find(([i]) => i === 'rice'), dry = rice && !r.steps.some(s => /dry rice/.test(s)) && dryRice(rice[1]);
   app.innerHTML = `<h1>${esc(r.name)}</h1>
     <p class="muted">${r.min} minutes · makes ${r.serves === 1 ? '1 meal' : `${r.serves} meals`}${r.own ? '' : ` · about ${yen(r.yen)} each`}</p>
     <p>One meal: <b>${kcal(r.kcal)}</b>${r.p ? `, ${r.p} g protein` : ''}${r.v ? `, ${r.v} handfuls of vegetables` : ''}</p>
     ${r.note ? `<p class="muted">${esc(r.note)}</p>` : ''}
     <div class="two"><button type="button" id="eat" class="primary">I ate this</button><button type="button" id="plan">Cook it tonight</button></div>
-    ${r.ing.length ? `<h2>You need</h2><table class="sum">${r.ing.map(fmt).join('')}</table>` : ''}
+    ${r.ing.length ? `<h2>You need</h2><table class="sum">${r.ing.map(fmt).join('')}</table>${r.serves > 1 ? `<p class="muted small">These amounts are for all ${r.serves} meals together.</p>` : ''}${dry ? `<p class="muted small">Rice: ${rice[1]} g cooked is about ${dry.dry} g dry rice with ${dry.water} ml water.${dry.dry < 150 ? ' Easier: cook 1 rice cup (150 g dry, 210 ml water), weigh out what you need and freeze the rest.' : ''}</p>` : ''}` : ''}
     ${r.own && r.lines.length ? `<h2>You need</h2><ul>${r.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}
     ${r.steps.length ? `<h2>Steps</h2><ol class="steps">${r.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>` : ''}
     ${r.link ? `<p><a href="${esc(r.link)}" target="_blank" rel="noopener noreferrer">Open the video or page</a></p>` : ''}

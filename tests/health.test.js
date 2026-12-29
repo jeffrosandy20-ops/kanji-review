@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ING, RECIPES, FOODS, SECTIONS, nutrition } from '../js/health/foods.js';
 import { cleanHealth, emptyHealth, healthDocs, healthFromDocs } from '../js/health/state.js';
-import { spoon, bedDate, eatDate, sleepMin, wakePlan, tonight, needs, staffMeals, dayTotals, dinnerRoom, planWeek, swapDinner, dinnerOn, shoppingList, weekLook, amount } from '../js/health/plan.js';
+import { measure, dryRice, spoon, bedDate, eatDate, sleepMin, wakePlan, tonight, needs, staffMeals, dayTotals, dinnerRoom, planWeek, swapDinner, dinnerOn, shoppingList, weekLook, amount } from '../js/health/plan.js';
 import { nextSteps, backLink } from '../js/next.js';
 import { withDefaults, withMoneyDefaults } from '../js/data.js';
 import { emptyJp } from '../js/jp/progress.js';
@@ -41,11 +41,25 @@ test('recipes from the owner\'s notes: all there, two-meal ones also fit busy ev
   assert.deepEqual(plan['2030-03-05'], { t: 'left', r: 'bulgogi-pork' });
 });
 
+test('recipe amounts: exact grams plus spoons or a count, and dry rice', () => {
+  assert.equal(measure(ING.soy, 27), '1½ tbsp (27 g)');
+  assert.equal(measure(ING.butter, 15), '15 g');
+  assert.equal(measure(ING.egg, 100), '100 g (about 2 eggs)');
+  assert.equal(measure(ING.egg, 55), '55 g (about 1 egg)');
+  assert.equal(measure(ING.onion, 50), '50 g (about ¼ onion)');
+  assert.equal(measure(ING.rice, 180), '180 g');
+  assert.deepEqual(dryRice(400), { dry: 180, water: 250 });
+  for (const r of RECIPES) {
+    for (const [i, g] of r.ing) assert.match(measure(ING[i], g), /\d g/, r.id);
+    for (const s of r.steps) assert.ok(!/splash|spoon of|(?<!each of |tsp )\bsalt and pepper/i.test(s), `${r.id}: ${s}`);
+  }
+});
+
 test('small amounts are shown in spoons', () => {
   assert.equal(spoon(ING.soy, 18), '1 tbsp');
   assert.equal(spoon(ING.soy, 27), '1½ tbsp');
   assert.equal(spoon(ING.sugar, 3), '1 tsp');
-  assert.equal(spoon(ING.chili, 1), 'a little');
+  assert.equal(spoon(ING.chili, 1), '¼ tsp');
 });
 
 test('a night belongs to the morning you wake up', () => {

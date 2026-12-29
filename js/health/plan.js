@@ -131,7 +131,22 @@ export function amount(x, g) {
 export function spoon(x, g) {
   const half = (n) => { const h = Math.max(1, Math.round(n * 2)); return `${h > 1 ? Math.floor(h / 2) : ''}${h % 2 ? '½' : ''}`; };
   const t = g / (x.tbsp || 15);
-  return t >= 0.9 ? `${half(t)} tbsp` : t * 3 >= 0.4 ? `${half(t * 3)} tsp` : 'a little';
+  return t >= 0.9 ? `${half(t)} tbsp` : t * 3 >= 0.4 ? `${half(t * 3)} tsp` : '¼ tsp';
+}
+
+// Recipe screen: the exact weight for a kitchen scale, plus spoons or a count.
+export function measure(x, g) {
+  if (x.section === 'home' && x !== ING.rice) return `${spoon(x, g)} (${g} g)`;
+  if (!x.piece) return `${g} g`;
+  const n = Math.max(0.25, Math.round(g / x.piece * 4) / 4);
+  const count = `${Math.floor(n) || ''}${['', '¼', '½', '¾'][n % 1 * 4]} ${x.pieceName}${n <= 1 ? '' : /o$/.test(x.pieceName) ? 'es' : 's'}`;
+  return `${g} g (about ${count})`;
+}
+
+// Cooked rice weighs about 2.2 times the dry rice; it takes about 1.4 ml water per dry gram.
+export function dryRice(g) {
+  const dry = Math.round(g / 2.2 / 5) * 5;
+  return { dry, water: Math.round(dry * 1.4 / 10) * 10 };
 }
 
 export function shoppingList(h, today) {
