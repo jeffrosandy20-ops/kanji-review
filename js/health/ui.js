@@ -3,7 +3,7 @@
 //  #health/cook[/id]  recipes, one recipe                     #health/new[/id]  your own recipe
 //  #health/shop       shopping list                           #health/week      dinners + how the week went
 //  #health/settings   your details and wake-up time
-import { FOODS, ING, SECTIONS } from './foods.js';
+import { FOODS, ING, SECTIONS, SIZES } from './foods.js';
 import { clock, hours, bedDate, tonightDate, eatDate, sleepMin, tonight, needs, staffMeals, dayTotals, allRecipes, recipe, dinnerRoom, planWeek, swapDinner, setDinner, dinnerOn, eaten, shoppingList, weekLook, sleepFeel, measure, dryRice } from './plan.js';
 import { expandEvents, parseTime, newId } from '../events.js';
 import { addDays, parseDate, toMin } from '../pay.js';
@@ -170,14 +170,19 @@ function addScreen() {
   const items = [];
   const btn = (f) => { items.push(f); return `<button type="button" class="food" data-i="${items.length - 1}"><span class="grow">${esc(f.name)}</span><span class="muted small">${f.kcal ?? '?'}</span></button>`; };
   app.innerHTML = `<h1>What did you eat?</h1><p class="muted">Tap everything you had. The number is calories.</p>
+    <button type="button" id="guess" class="block">Not in the list? Just say how big it was</button>
     <p id="count" class="good" role="status">&nbsp;</p>
     ${recent.length ? `<h2>You had these before</h2><div class="foods">${recent.map(m => btn({ name: m.n, kcal: m.kcal, p: m.p, v: m.v, r: m.r })).join('')}</div>` : ''}
     ${Object.entries(FOODS).map(([g, l]) => `<h2>${g}</h2><div class="foods">${l.map(btn).join('')}</div>`).join('')}
     <details id="d-rec"><summary>Something from the recipes</summary><div class="foods">${allRecipes(h.main).map(r => btn({ name: r.name, kcal: r.kcal, p: r.p, v: r.v, r: r.id })).join('')}</div></details>
     <h2>Not in the list?</h2>
-    <form id="own" class="card"><label for="on" style="margin-top:0">What was it?</label><input id="on" autocomplete="off" maxlength="80">
-      <div class="two"><div><label for="ok">Calories (if you know)</label><input id="ok" inputmode="numeric" autocomplete="off"></div><div><label for="op">Protein g (if you know)</label><input id="op" inputmode="numeric" autocomplete="off"></div></div>
-      <p id="oerr" class="err small" role="alert"></p><button class="block">Add it</button></form>
+    <form id="own" class="card" style="scroll-margin-top:80px"><label for="on" style="margin-top:0">What was it? (you can leave this empty)</label><input id="on" autocomplete="off" maxlength="80">
+      <label class="check"><input type="checkbox" id="ov"> It had vegetables</label>
+      <p>How big was it? Tap one to add it. A guess is fine.</p>
+      <div class="foods" style="grid-template-columns:1fr">${SIZES.map((s, i) => `<button type="button" class="food size" data-s="${i}"><span class="grow">${s.name}<br><span class="muted small">${s.hint}</span></span><span class="muted small">about ${s.kcal} kcal</span></button>`).join('')}</div>
+      <p id="oerr" class="err small" role="alert"></p>
+      <details id="d-know"><summary>I know the calories</summary><div class="two"><div><label for="ok">Calories</label><input id="ok" inputmode="numeric" autocomplete="off"></div><div><label for="op">Protein g (if you know)</label><input id="op" inputmode="numeric" autocomplete="off"></div></div>
+      <button class="block">Add with these numbers</button></details></form>
     <a class="btn primary block" href="#health">Done</a>`;
   let n = 0;
   const put = (f) => {
@@ -186,13 +191,18 @@ function addScreen() {
     mine = true; data.health.set(s); mine = false;
     n++; $('#count').textContent = `✓ ${n} added`; toast(`Added ${f.name}`);
   };
-  on('.food', (e) => put(items[Number(e.dataset.i)]));
+  on('#guess', () => $('#own').scrollIntoView({ block: 'start' }));
+  on('.size', (e) => {
+    const s = SIZES[Number(e.dataset.s)];
+    put({ name: $('#on').value.trim() || s.name, kcal: s.kcal, p: s.p, v: $('#ov').checked ? 1 : 0 }); $('#own').reset();
+  });
+  on('.food[data-i]', (e) => put(items[Number(e.dataset.i)]));
   on('#own', (e, ev) => {
     ev.preventDefault();
     const num = (id) => { const v = $(id).value.trim(); return v === '' ? null : Number(v); };
-    const f = { name: $('#on').value.trim(), kcal: num('#ok'), p: num('#op') };
+    const f = { name: $('#on').value.trim(), kcal: num('#ok'), p: num('#op'), v: $('#ov').checked ? 1 : 0 };
     const bad = (x) => x !== null && !(x >= 0 && x <= 5000);
-    if (!f.name || bad(f.kcal) || bad(f.p)) { $('#oerr').textContent = f.name ? 'Type numbers only, or leave the box empty.' : 'Type what you ate.'; return; }
+    if (!f.name || f.kcal === null || bad(f.kcal) || bad(f.p)) { $('#oerr').textContent = !f.name ? 'Type what it was, or just tap a size.' : f.kcal === null ? 'Tap a size, or type the calories below.' : 'Type numbers only.'; return; }
     $('#oerr').textContent = ''; put(f); e.reset();
   }, 'submit');
 }

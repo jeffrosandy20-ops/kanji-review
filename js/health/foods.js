@@ -185,4 +185,11 @@ const F = {
   'Snacks & drinks': [['Sweet drink', 200, 0, 0], ['Milk tea or latte', 160, 4, 0], ['Chocolate or cookies', 250, 3, 0], ['Chips', 330, 3, 0], ['Ice cream', 230, 4, 0], ['Beer', 150, 1, 0]],
 };
 export const FOODS = Object.fromEntries(Object.entries(F).map(([g, l]) => [g, l.map(([name, kcal, p, v]) => ({ name, kcal, p, v }))]));
+// For food that is not in the list: a guess from how big the meal was.
+export const SIZES = [
+  { name: 'Snack', hint: 'a bun, a dessert, a rice ball', kcal: 200, p: 4, v: 0 },
+  { name: 'Small meal', hint: 'you could still eat more', kcal: 400, p: 14, v: 0 },
+  { name: 'Normal meal', hint: 'one plate or bowl, you were full', kcal: 650, p: 23, v: 0 },
+  { name: 'Big or oily meal', hint: 'large size, fried, or very full', kcal: 950, p: 32, v: 0 },
+];
 export const STAFF_MEAL = { name: 'Staff meal (まかない)', kcal: 750, p: 28, v: 1 };
