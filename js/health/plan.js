@@ -1,0 +1,185 @@
+// Health rules: sleep steps, daily needs, dinners that fit the schedule, shopping, weekly look.
+// Pure. Clock times are minutes since midnight; `occ` = one day's events from the Schedule.
+import { ING, RECIPES, STAFF_MEAL } from './foods.js';
+import { addDays, toMin, jobFor } from '../pay.js';
+
+export const clock = (min) => { const m = ((Math.round(min) % 1440) + 1440) % 1440; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
+export const hours = (min) => `${Math.floor(min / 60)} h ${String(Math.round(min) % 60).padStart(2, '0')} min`;
+const avg = (l) => (l.length ? l.reduce((a, b) => a + b, 0) / l.length : null);
+// Nights cross midnight, so they are compared as minutes since noon.
+const sinceNoon = (min) => (min + 720) % 1440;
+
+// ---------- sleep ----------
+export const bedDate = (today, now) => (now >= 720 ? addDays(today, 1) : today);   // the morning a night belongs to
+export const tonightDate = (today, now) => (now >= 300 ? addDays(today, 1) : today);
+export const eatDate = (today, now) => (now < 240 ? addDays(today, -1) : today);
+
+export function sleepMin(day) {
+  if (!day?.bed || !day?.up) return null;
+  const m = (toMin(day.up) - toMin(day.bed) + 1440) % 1440;
+  return m >= 60 && m <= 960 ? m : null;
+}
+
+const GET_READY = 75; // from waking up to a class or shift starting
+export function wakePlan(occ, main) {
+  const usual = toMin(main.wake);
+  const first = [...occ].sort((a, b) => a.start.localeCompare(b.start))[0];
+  return first && toMin(first.start) - GET_READY < usual ? { wake: Math.max(0, toMin(first.start) - GET_READY), why: first } : { wake: usual, why: null };
+}
+
+export function tonight(h, today, now, occ) {
+  const date = tonightDate(today, now);
+  const { wake, why } = wakePlan(occ, h.main);
+  const goal = sinceNoon(wake - h.main.sleepMin + 1440);
+  const recent = Object.keys(h.days).filter(d => d < date && d >= addDays(date, -10) && h.days[d]?.bed).sort().slice(-5);
+  const usual = avg(recent.map(d => sinceNoon(toMin(h.days[d].bed))));
+  // Late nights: 25 minutes earlier than usual, until the goal is reached.
+  const target = usual !== null && usual > goal + 20 ? Math.max(goal, Math.floor((usual - 25) / 5) * 5) : goal;
+  const back = (x) => (x + 720) % 1440;
+  return { date, wake, why, goal: back(goal), sleep: back(target), ready: back(target - 30), step: target !== goal };
+}
+
+// ---------- food ----------
+export function needs(p, year = new Date().getFullYear()) {
+  if (!p?.height || !p?.weight || !p?.born) return null;
+  const rest = 10 * p.weight + 6.25 * p.height - 5 * (year - p.born) + (p.sex === 'm' ? 5 : p.sex === 'f' ? -161 : -78);
+  const keep = Math.round(rest * 1.5 / 50) * 50; // biking most days
+  const bmi = p.weight / (p.height / 100) ** 2;
+  const lose = p.goal === 'lose' && bmi >= 21;
+  return { kcal: lose ? Math.max(Math.ceil(rest / 50) * 50, keep - 300) : keep, p: Math.round(p.weight * 1.2 / 5) * 5, v: 5, lose };
+}
+
+export function staffMeals(occ, settings, day, now = 1440) {
+  if (day?.noStaff) return [];
+  return occ.filter(e => e.type === 'work' && e.ate !== false && jobFor(settings, e.job).meal > 0 && toMin(e.start) <= now).map(() => STAFF_MEAL);
+}
+
+export function dayTotals(meals) {
+  const t = { kcal: 0, p: 0, v: 0, unknown: 0 };
+  for (const m of meals) { if (m.kcal === null || m.kcal === undefined) t.unknown++; else t.kcal += m.kcal; t.p += m.p || 0; t.v += m.v || 0; }
+  return t;
+}
+
+// ---------- dinners ----------
+export const allRecipes = (main) => [...RECIPES, ...main.own.map(r => ({ ...r, kind: 'main', serves: 1, ing: [], own: true }))];
+export const recipe = (main, id) => allRecipes(main).find(r => r.id === id) || null;
+
+export function dinnerRoom(occ, settings) {
+  if (occ.some(e => e.type === 'work' && e.ate !== false && jobFor(settings, e.job).meal > 0 && toMin(e.end) > 1110)) return { staff: true, batch: false, min: 0 };
+  const end = Math.max(0, ...occ.map(e => toMin(e.end)));
+  return { staff: false, batch: end < 1020, min: end >= 1200 ? 10 : end >= 1110 ? 15 : end >= 1020 ? 20 : 60 };
+}
+
+const hash = (s) => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
+const dinners = (main) => allRecipes(main).filter(r => r.kind !== 'breakfast' && !main.hidden.includes(r.id));
+
+export function planWeek(h, from, occOf, settings) {
+  const last = {};
+  for (const [d, x] of Object.entries(h.days)) for (const m of x?.meals || []) if (m.r && !(last[m.r] > d)) last[m.r] = d;
+  const order = dinners(h.main).sort((a, b) => (last[a.id] || '').localeCompare(last[b.id] || '') || hash(from + a.id) - hash(from + b.id));
+  const plan = {}, used = new Set();
+  let batches = 0, left = null, prev = null;
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(from, i), room = dinnerRoom(occOf(d), settings);
+    if (room.staff) { plan[d] = { t: 'staff' }; prev = null; continue; }
+    if (left && d <= left.until && left.n > 0 && (left.fresh || room.min <= 15)) { plan[d] = { t: 'left', r: left.r }; left.n--; left.fresh = false; continue; }
+    const fits = order.filter(r => r.min <= room.min && !used.has(r.id));
+    const pool = room.batch && batches < 2 && fits.some(r => r.kind === 'batch') ? fits.filter(r => r.kind === 'batch') : fits.filter(r => r.kind !== 'batch');
+    const r = pool.find(x => !x.main || x.main !== prev) || pool[0];
+    if (!r) { plan[d] = { t: 'none' }; continue; }
+    plan[d] = { t: 'cook', r: r.id }; used.add(r.id); prev = r.main;
+    if (r.kind === 'batch') { batches++; left = { r: r.id, n: r.serves - 1, until: addDays(d, 2), fresh: true }; }
+  }
+  return plan;
+}
+
+export function swapDinner(h, date, occ, settings) {
+  const plan = { ...h.main.plan }, old = plan[date]?.r;
+  const room = dinnerRoom(occ, settings);
+  const taken = new Set(Object.values(plan).map(x => x.r));
+  const ring = dinners(h.main).filter(r => r.kind !== 'batch' && r.min <= (room.staff ? 20 : room.min)).sort((a, b) => hash(date + a.id) - hash(date + b.id));
+  const at = ring.findIndex(r => r.id === old);
+  const next = [...ring.slice(at + 1), ...ring.slice(0, Math.max(0, at))].find(r => !taken.has(r.id));
+  if (!next) return plan;
+  return setDinner(h, date, next.id);
+}
+
+export function setDinner(h, date, id) {
+  const plan = { ...h.main.plan }, old = plan[date];
+  plan[date] = { t: 'cook', r: id };
+  // Leftovers of a dinner that is no longer cooked can't be eaten.
+  if (old?.t === 'cook' && old.r !== id) for (const [d, x] of Object.entries(plan)) if (x.t === 'left' && x.r === old.r && d > date) plan[d] = { t: 'none' };
+  return plan;
+}
+
+export function dinnerOn(h, date, occ, settings) {
+  if (dinnerRoom(occ, settings).staff) return { t: 'staff' };
+  const x = h.main.plan[date];
+  if (!x || x.t === 'staff' || (x.r && !recipe(h.main, x.r))) return { t: 'none' };
+  return x;
+}
+export const eaten = (day, id) => !!day?.meals?.some(m => m.r === id);
+
+// ---------- shopping ----------
+export function amount(x, g) {
+  if (!x.piece) return `${Math.ceil(g / 10) * 10} g`;
+  const n = Math.max(1, Math.ceil(g / x.piece - 0.05));
+  return `${n} ${x.pieceName}${n === 1 ? '' : /o$/.test(x.pieceName) ? 'es' : 's'}`;
+}
+
+export function shoppingList(h, today) {
+  const need = {}, own = [];
+  for (const [d, x] of Object.entries(h.main.plan).sort()) {
+    if (d < today || x.t !== 'cook' || eaten(h.days[d], x.r)) continue;
+    const r = recipe(h.main, x.r);
+    if (r?.own) own.push(...r.lines);
+    for (const [id, g] of r?.ing || []) need[id] = (need[id] || 0) + g;
+  }
+  const all = Object.entries(need).map(([id, g]) => ({ id, name: ING[id].name, jp: ING[id].jp, section: ING[id].section, text: amount(ING[id], g), yen: ING[id].yen * (ING[id].piece ? Math.max(1, Math.ceil(g / ING[id].piece - 0.05)) * ING[id].piece : g) / 100 }));
+  const items = all.filter(i => i.section !== 'home');
+  return { items, home: all.filter(i => i.section === 'home'), own, yen: Math.round(items.reduce((t, i) => t + i.yen, 0) / 100) * 100 };
+}
+
+// ---------- weekly look ----------
+export function weekLook(h, today, occOf, settings) {
+  const dates = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6));
+  const days = dates.map(d => h.days[d] || {});
+  const nights = days.map(sleepMin).filter(x => x !== null);
+  const beds = days.filter(d => d.bed).map(d => sinceNoon(toMin(d.bed)));
+  const food = days.map((d, i) => ({ own: d.meals?.length || 0, t: dayTotals([...(d.meals || []), ...staffMeals(occOf(dates[i]), settings, d)]) })).filter(x => x.own);
+  const n = needs(h.main.profile);
+  const w = {
+    nights: nights.length, sleep: nights.length ? Math.round(avg(nights)) : null, spread: beds.length > 1 ? Math.max(...beds) - Math.min(...beds) : 0,
+    feel: avg(days.map(d => d.feel).filter(Boolean)), foodDays: food.length,
+    kcal: food.length ? Math.round(avg(food.map(x => x.t.kcal)) / 10) * 10 : null, p: food.length ? Math.round(avg(food.map(x => x.t.p))) : null, v: food.length ? Math.round(avg(food.map(x => x.t.v)) * 2) / 2 : null,
+    cooked: days.reduce((t, d) => t + (d.meals || []).filter(m => m.r).length, 0), bike: days.filter(d => d.bike).length,
+  };
+  const tip = (id, text) => ({ id, text });
+  w.tip = w.nights < 2 && w.foodDays < 2 ? tip('start', 'Just tap "I\'m going to bed" and "I\'m up" for a few days. That is enough to begin.')
+    : w.nights >= 2 && w.sleep < 420 ? tip('sleep', 'Follow the bedtime on the Today screen. More sleep comes before everything else.')
+    : w.nights >= 3 && w.spread > 90 ? tip('steady', 'Try to go to bed at about the same time each night.')
+    : w.foodDays >= 2 && w.v < 3 ? tip('veg', 'Add one vegetable or fruit a day. Frozen spinach or a banana counts.')
+    : w.foodDays >= 2 && n && w.p < n.p * 0.8 ? tip('protein', 'Add one egg, natto or some tofu to a meal each day.')
+    : w.foodDays >= 2 && !w.cooked ? tip('cook', 'Cook one easy 10-minute dinner this week.')
+    : tip('keep', 'This is going well. Keep doing the same.');
+  return w;
+}
+
+// Does sleeping longer go with feeling better? Needs a few days of each before it says anything.
+export function sleepFeel(h) {
+  const l = Object.values(h.days).map(d => ({ m: sleepMin(d), f: d?.feel })).filter(x => x.m !== null && x.f);
+  const long = l.filter(x => x.m >= 420), short = l.filter(x => x.m < 420);
+  return long.length >= 3 && short.length >= 3 ? { long: avg(long.map(x => x.f)), short: avg(short.map(x => x.f)) } : null;
+}
+
+// ---------- start screen ----------
+export function healthSteps(h, today, now, occOf, settings) {
+  if (!h.main.started) return [{ id: 'health', icon: '🌱', title: 'Set up Health', text: 'Sleep, food and easy cooking', href: '#health' }];
+  const out = [], day = eatDate(today, now), dinner = dinnerOn(h, day, occOf(day), settings);
+  if (now >= 300 && now < 720 && !h.days[today]?.up) out.push({ id: 'sleep', icon: '☀️', title: 'Good morning', text: 'Tap when you are up', href: '#health' });
+  if (dinner.r && (now >= 960 || now < 240) && !eaten(h.days[day], dinner.r)) out.push({ id: 'dinner', icon: '🍳', title: `Dinner: ${recipe(h.main, dinner.r).name}`, text: dinner.t === 'left' ? 'Already cooked. Just heat it well.' : `About ${recipe(h.main, dinner.r).min} minutes`, href: `#health/cook/${dinner.r}` });
+  const t = tonight(h, today, now, occOf(tonightDate(today, now)));
+  const until = sinceNoon(t.ready) - sinceNoon(now);
+  if ((now >= 1200 || now < 300) && until <= 60 && !h.days[t.date]?.bed) out.push({ id: 'bed', icon: '🌙', title: `Get ready for bed at ${clock(t.ready)}`, text: `Asleep by ${clock(t.sleep)}, up at ${clock(t.wake)}`, href: '#health' });
+  return out;
+}

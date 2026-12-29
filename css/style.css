@@ -189,3 +189,24 @@ details.level > summary { font-weight: 700; font-size: 18px; padding: 10px 0; }
 .use { margin: 8px 0; align-items: center; gap: 10px; }
 a:not([class]) { color: var(--accent); }
 table.split th, table.split td { padding-left: 2px; padding-right: 2px; }
+
+
+/* ---------- health ---------- */
+.tonight { background: var(--bg); border-radius: 12px; padding: 10px 12px; margin: 10px 0; }
+.feel { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.feel button { padding: 8px 10px; font-size: 14px; flex: 1 0 30%; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.chips button { padding: 8px 12px; font-size: 14px; }
+.hbar { margin: 10px 0; }
+.foods { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.food { text-align: left; justify-content: flex-start; padding: 8px 12px; font-size: 15px; line-height: 1.3; }
+.steps li { margin: 8px 0; }
+.plan-day { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); min-height: 56px; }
+.plan-day > b { width: 78px; }
+.buy { border-bottom: 1px solid var(--line); margin: 0; }
+label.check input { flex: none; }
+.gotit { opacity: .5; text-decoration: line-through; }
+textarea.plain { font: inherit; letter-spacing: 0; }
+.card > h2:first-child { margin-top: 0; }
+.card details { margin-top: 10px; }
+.card .btn.block { margin-top: 10px; }

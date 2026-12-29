@@ -1,0 +1,178 @@
+// Health tool rules. Made-up people and dates only.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { ING, RECIPES, FOODS, SECTIONS, nutrition } from '../js/health/foods.js';
+import { cleanHealth, emptyHealth, healthDocs, healthFromDocs } from '../js/health/state.js';
+import { bedDate, eatDate, sleepMin, wakePlan, tonight, needs, staffMeals, dayTotals, dinnerRoom, planWeek, swapDinner, dinnerOn, shoppingList, weekLook, amount } from '../js/health/plan.js';
+import { nextSteps, backLink } from '../js/next.js';
+import { withDefaults, withMoneyDefaults } from '../js/data.js';
+import { emptyJp } from '../js/jp/progress.js';
+
+const D = '2030-03-04';
+const ev = (o) => ({ id: 'x' + Math.random(), type: 'class', title: 'Class', date: D, start: '10:00', end: '12:00', ...o });
+const settings = withDefaults(null);
+
+test('recipes: real ingredients, no carrots, no deep frying, sensible numbers', () => {
+  const ids = new Set();
+  for (const r of RECIPES) {
+    assert.ok(!ids.has(r.id), r.id); ids.add(r.id);
+    for (const [i, g] of r.ing) { assert.ok(ING[i], `${r.id}: ${i}`); assert.ok(g > 0); }
+    const text = JSON.stringify(r).toLowerCase();
+    assert.ok(!/deep.?fr/.test(text), r.id);
+    assert.ok(!r.ing.some(([i]) => /carrot/i.test(ING[i].name)), r.id);
+    assert.ok(r.kcal >= 330 && r.kcal <= 950, `${r.id} ${r.kcal}`);
+    assert.ok(r.p >= 14, `${r.id} protein ${r.p}`);
+    assert.ok(r.v >= 0.5, `${r.id} veg ${r.v}`);
+    assert.ok(r.steps.length >= 2 && r.min >= 5);
+    assert.ok(r.kind === 'batch' ? r.serves > 1 : r.serves === 1, r.id);
+  }
+  assert.ok(RECIPES.filter(r => r.kind === 'main' && r.min <= 10).length >= 3);
+  for (const i of Object.values(ING)) assert.ok(SECTIONS[i.section], i.id);
+  for (const l of Object.values(FOODS)) for (const f of l) assert.ok(f.name && f.kcal > 0);
+  assert.deepEqual(nutrition([['egg', 100]], 2), { kcal: 70, p: 6, v: 0, yen: 30 });
+});
+
+test('a night belongs to the morning you wake up', () => {
+  assert.equal(bedDate(D, 23 * 60 + 50), '2030-03-05');
+  assert.equal(bedDate(D, 90), D);
+  assert.equal(eatDate(D, 90), '2030-03-03'); // a 1:30 snack is still "today"
+  assert.equal(eatDate(D, 8 * 60), D);
+  assert.equal(sleepMin({ bed: '00:15', up: '07:45' }), 450);
+  assert.equal(sleepMin({ bed: '23:30', up: '07:00' }), 450);
+  assert.equal(sleepMin({ bed: '08:00', up: '07:00' }), null); // not a real night
+  assert.equal(sleepMin({ up: '07:00' }), null);
+});
+
+test('wake-up time: the usual one, or earlier when something starts early', () => {
+  const m = emptyHealth().main;
+  assert.equal(wakePlan([], m).wake, 465);
+  assert.equal(wakePlan([ev({ start: '09:00' })], m).wake, 465);
+  const early = wakePlan([ev({ start: '08:00', title: 'Trip' })], m);
+  assert.equal(early.wake, 405); assert.equal(early.why.title, 'Trip');
+});
+
+test('bedtime moves earlier in small steps, never past the goal', () => {
+  const h = emptyHealth();
+  assert.equal(tonight(h, D, 22 * 60, []).sleep, 15); // no data: straight to the goal
+  h.days = { '2030-03-02': { bed: '02:30' }, '2030-03-03': { bed: '02:00' }, '2030-03-04': { bed: '03:00' } };
+  const t = tonight(h, D, 22 * 60, []);
+  assert.equal(t.date, '2030-03-05'); assert.equal(t.sleep, 125); assert.equal(t.goal, 15); assert.ok(t.step);
+  h.days = { '2030-03-03': { bed: '00:25' }, '2030-03-04': { bed: '00:20' } };
+  assert.equal(tonight(h, D, 22 * 60, []).sleep, 15);
+  h.days = { '2030-03-04': { bed: '22:30' } };
+  assert.equal(tonight(h, D, 22 * 60, []).sleep, 15);
+  assert.equal(tonight(h, D, 60, []).date, D); // 1 a.m.: still this night
+});
+
+test('daily needs: from height and weight; losing weight is gentle and has a floor', () => {
+  assert.equal(needs({}), null);
+  const p = { height: 170, weight: 70, born: 2005, sex: 'm' };
+  const n = needs(p, 2030);
+  assert.equal(n.kcal, 2450); assert.equal(n.p, 85);
+  assert.equal(needs({ ...p, goal: 'lose' }, 2030).kcal, 2150);
+  assert.equal(needs({ ...p, weight: 55, goal: 'lose' }, 2030).kcal, needs({ ...p, weight: 55 }, 2030).kcal); // already light
+});
+
+test('staff meals come from the schedule once the shift has started', () => {
+  const occ = [ev({ type: 'work', title: '', start: '17:00', end: '21:30' }), ev({ type: 'work', start: '11:00', end: '14:00', ate: false })];
+  assert.equal(staffMeals(occ, settings, {}, 16 * 60).length, 0);
+  assert.equal(staffMeals(occ, settings, {}, 18 * 60).length, 1);
+  assert.equal(staffMeals(occ, settings, { noStaff: true }, 18 * 60).length, 0);
+  assert.equal(staffMeals([ev({ type: 'work', job: 'j1' })], withDefaults({ otherJobs: [{ id: 'j1', name: 'J', rate: 1000, meal: 0 }] }), {}, 1200).length, 0);
+  const t = dayTotals([{ kcal: 500, p: 20, v: 1 }, { kcal: null, p: 0, v: 0 }]);
+  assert.deepEqual(t, { kcal: 500, p: 20, v: 1, unknown: 1 });
+});
+
+test('cooking time follows the day', () => {
+  assert.equal(dinnerRoom([], settings).batch, true);
+  assert.equal(dinnerRoom([ev({ end: '17:50', start: '16:20' })], settings).min, 20);
+  assert.equal(dinnerRoom([ev({ end: '20:30', start: '18:20' })], settings).min, 10);
+  assert.equal(dinnerRoom([ev({ type: 'work', start: '17:00', end: '21:30' })], settings).staff, true);
+  assert.equal(dinnerRoom([ev({ type: 'work', start: '11:00', end: '14:00' })], settings).staff, false);
+});
+
+test('week plan: fits the time, uses leftovers within 2 days, skips hidden, no repeats', () => {
+  const busy = Object.fromEntries(['04', '06'].map(d => [`2030-03-${d}`, [ev({ start: '18:00', end: '20:30' })]]));
+  busy['2030-03-08'] = [ev({ type: 'work', start: '17:00', end: '21:30' })];
+  const h = emptyHealth(); h.main.hidden = ['pork-sprouts'];
+  const plan = planWeek(h, D, d => busy[d] || [], settings);
+  assert.equal(Object.keys(plan).length, 7);
+  const by = Object.fromEntries(RECIPES.map(r => [r.id, r]));
+  const cooked = Object.entries(plan).filter(([, x]) => x.t === 'cook');
+  assert.equal(new Set(cooked.map(([, x]) => x.r)).size, cooked.length);
+  assert.ok(!cooked.some(([, x]) => x.r === 'pork-sprouts' || by[x.r].kind === 'breakfast'));
+  for (const [d, x] of cooked) assert.ok(by[x.r].min <= dinnerRoom(busy[d] || [], settings).min, `${d} ${x.r}`);
+  assert.equal(plan['2030-03-08'].t, 'staff');
+  const left = Object.entries(plan).filter(([, x]) => x.t === 'left');
+  assert.ok(left.length >= 1);
+  for (const [d, x] of left) {
+    const src = cooked.find(([, c]) => c.r === x.r)[0];
+    assert.ok(d > src && (Date.parse(d) - Date.parse(src)) / 864e5 <= 2);
+  }
+  assert.deepEqual(plan, planWeek(h, D, d => busy[d] || [], settings)); // steady, not random
+});
+
+test('swapping a dinner gives another one that fits; a dropped batch drops its leftovers', () => {
+  const h = emptyHealth(); h.main.plan = planWeek(h, D, () => [], settings);
+  const [d, x] = Object.entries(h.main.plan).find(([, y]) => y.t === 'cook' && RECIPES.find(r => r.id === y.r).kind === 'batch');
+  const next = swapDinner(h, d, [], settings);
+  assert.notEqual(next[d].r, x.r); assert.equal(next[d].t, 'cook');
+  assert.ok(!Object.values(next).some(y => y.t === 'left' && y.r === x.r));
+  h.main.plan = { [D]: { t: 'cook', r: 'yakisoba' } };
+  assert.equal(dinnerOn(h, D, [ev({ type: 'work', start: '17:00', end: '21:30' })], settings).t, 'staff'); // a new shift wins
+});
+
+test('shopping list: adds up, rounds to pieces, skips cooked and past dinners', () => {
+  const h = emptyHealth();
+  h.main.own = [{ id: 'own-1', name: 'Mine', min: 10, kcal: null, p: 0, v: 0, lines: ['2 lemons'], steps: [], link: '' }];
+  h.main.plan = { '2030-03-01': { t: 'cook', r: 'tonjiru' }, [D]: { t: 'cook', r: 'yakisoba' }, '2030-03-05': { t: 'cook', r: 'oyakodon' }, '2030-03-06': { t: 'cook', r: 'own-1' }, '2030-03-07': { t: 'left', r: 'tonjiru' } };
+  const l = shoppingList(h, D);
+  assert.equal(l.items.find(i => i.id === 'egg').text, '3 eggs');
+  assert.ok(!l.items.some(i => i.id === 'tofu'));
+  assert.deepEqual(l.own, ['2 lemons']);
+  assert.ok(l.home.some(i => i.id === 'soy')); assert.ok(l.yen > 0);
+  h.days[D] = { meals: [{ id: 'a', n: 'Y', kcal: 1, p: 1, v: 1, r: 'yakisoba' }] };
+  assert.equal(shoppingList(h, D).items.find(i => i.id === 'egg').text, '2 eggs');
+  assert.equal(amount(ING.pork, 90), '90 g'); assert.equal(amount(ING.tomatocan, 200), '1 can');
+});
+
+test('weekly look: averages only real entries and gives one tip', () => {
+  const h = emptyHealth();
+  assert.equal(weekLook(h, D, () => [], settings).tip.id, 'start');
+  for (const d of ['02', '03', '04']) h.days[`2030-03-${d}`] = { bed: '02:00', up: '07:45', feel: 2, bike: true };
+  const w = weekLook(h, D, () => [], settings);
+  assert.equal(w.sleep, 345); assert.equal(w.nights, 3); assert.equal(w.feel, 2); assert.equal(w.bike, 3); assert.equal(w.tip.id, 'sleep');
+  for (const d of ['02', '03', '04']) h.days[`2030-03-${d}`] = { bed: '00:00', up: '07:45', feel: 4, meals: [{ id: 'm', n: 'x', kcal: 500, p: 40, v: 0 }] };
+  assert.equal(weekLook(h, D, () => [], settings).tip.id, 'veg');
+});
+
+test('saved data: one document per day, broken entries dropped', () => {
+  const h = emptyHealth();
+  h.days[D] = { bed: '00:15', up: '07:45', feel: 3, meals: [{ id: 'a', n: 'Rice', kcal: 200, p: 4, v: 0 }], bike: true };
+  h.main.started = true;
+  assert.deepEqual(healthFromDocs(healthDocs(h)), cleanHealth(h));
+  assert.deepEqual(Object.keys(healthDocs(h)).sort(), [`d-${D}`, 'main']);
+  const bad = cleanHealth({ main: { wake: '99:99', own: [{}, { id: 'own-1', name: 'A', link: 'javascript:alert(1)' }], hidden: [3] }, days: { nope: {}, [D]: { bed: 'x', feel: 9, meals: [null, { n: 'No id' }] } } });
+  assert.equal(bad.main.wake, '07:45'); assert.equal(bad.main.own.length, 1); assert.equal(bad.main.own[0].link, '');
+  assert.deepEqual(bad.days, {});
+  assert.deepEqual(cleanHealth(null), emptyHealth());
+});
+
+test('start screen: gentle, only what fits the hour', () => {
+  const base = { today: '2030-03-09', events: [{ id: 'jp-study-mon', type: 'other', title: 's', date: '2030-03-04', start: '09:00', end: '10:00' }], settings, money: withMoneyDefaults({ start: { month: '2030-05', emergency: 0, buffer: 0, nisa: 0, fun: 0 } }), jp: emptyJp() };
+  const ids = (h, now) => nextSteps({ ...base, health: h, now }).map(x => x.id);
+  const h = emptyHealth();
+  assert.deepEqual(ids(h, 600), ['health']);
+  h.main.started = true;
+  assert.deepEqual(ids(h, 480), ['sleep']);
+  assert.deepEqual(ids(h, 800), []);
+  h.main.plan = { '2030-03-09': { t: 'cook', r: 'yakisoba' } };
+  assert.deepEqual(ids(h, 1000), ['dinner']);
+  assert.deepEqual(ids(h, 1370), ['dinner', 'bed']);
+  h.days['2030-03-10'] = { bed: '23:00' };
+  h.days['2030-03-09'] = { meals: [{ id: 'a', n: 'Y', kcal: 1, p: 1, v: 1, r: 'yakisoba' }] };
+  assert.deepEqual(ids(h, 1370), []);
+  assert.deepEqual(backLink(['health']), ['#hub', 'Menu']);
+  assert.deepEqual(backLink(['health', 'cook', 'yakisoba']), ['#health/cook', 'Cook']);
+  assert.deepEqual(backLink(['health', 'add']), ['#health', 'Health']);
+});

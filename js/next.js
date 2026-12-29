@@ -3,6 +3,7 @@ import { shiftsFrom, expandEvents } from './events.js';
 import { monthSummary, addDays } from './pay.js';
 import { planMonthFor, prevMonth, nextMonth } from './money.js';
 import { isWeekday, studied } from './jp/plan.js';
+import { healthSteps } from './health/plan.js';
 
 const LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export const monthName = (m) => LONG[Number(m.slice(5, 7)) - 1];
@@ -19,7 +20,7 @@ export function slipDue(events, settings, today) {
   return null;
 }
 
-export function nextSteps({ today, events, settings, money, jp }) {
+export function nextSteps({ today, events, settings, money, jp, health, now = 720 }) {
   const out = [];
   const slip = slipDue(events, settings, today);
   if (slip) out.push({ id: 'slip', icon: '🧾', title: 'Enter your payslip', text: `Paid ${dayName(slip.payday)}, for work in ${monthName(slip.month)}`, href: `#schedule/slip/${slip.month}` });
@@ -32,6 +33,7 @@ export function nextSteps({ today, events, settings, money, jp }) {
 
   if (!events.some(e => String(e.id).startsWith('jp-study-'))) out.push({ id: 'studytime', icon: '📅', title: 'Put study time in your schedule', text: 'Mon–Thu 9:00–10:30, one tap', href: '#jp/today' });
   if (isWeekday(today) && !studied(jp.log[today])) out.push({ id: 'study', icon: '📖', title: 'Study Japanese', text: 'Today\'s session', href: '#jp/today' });
+  if (health) out.push(...healthSteps(health, today, now, (d) => expandEvents(events, d, d), settings));
   return out;
 }
 
@@ -40,6 +42,8 @@ export function backLink([tool, screen, arg]) {
   if (tool === 'jp' && screen === 'study') return ['#jp/today', 'Today'];
   if (tool === 'jp' && screen === 'grammar' && arg) return ['#jp/grammar', 'Grammar'];
   if (tool === 'jp' && screen) return ['#jp', 'Japanese'];
+  if (tool === 'health' && ((screen === 'cook' && arg) || screen === 'new')) return ['#health/cook', 'Cook'];
+  if (tool === 'health' && screen) return ['#health', 'Health'];
   if (tool === 'kanji') return screen && screen !== 'home' ? ['#kanji', 'My chapters'] : ['#jp/vocab', 'Kanji & Vocab'];
   return ['#hub', 'Menu'];
 }

@@ -1,4 +1,4 @@
-// Entry point: sign-in gate → start screen (#hub) → tools (#jp…, #kanji…, #schedule…, #money…).
+// Entry point: sign-in gate → start screen (#hub) → tools (#jp…, #kanji…, #schedule…, #money…, #health…).
 import { createData } from './data.js';
 import { FIREBASE_CONFIG } from './firebase-config.js';
 import { mountKanji, routeKanji } from './app.js';
@@ -8,7 +8,7 @@ const app = document.getElementById('app');
 const brand = document.querySelector('.brand');
 const menuBtn = document.querySelector('.menu-btn');
 const data = createData(FIREBASE_CONFIG);
-let user = null, kanjiMounted = false, schedule = null, moneyTool = null, jpTool = null;
+let user = null, kanjiMounted = false, schedule = null, moneyTool = null, jpTool = null, healthTool = null;
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -24,7 +24,7 @@ function toast(msg) {
 
 function setBrand(tool) {
   brand.innerHTML = tool === 'kanji' ? '<span class="jp">漢字</span> Review'
-    : tool === 'jp' ? 'Japanese' : tool === 'schedule' ? 'Schedule' : tool === 'money' ? 'Money plan' : 'My Tools';
+    : tool === 'jp' ? 'Japanese' : tool === 'schedule' ? 'Schedule' : tool === 'money' ? 'Money plan' : tool === 'health' ? 'Health' : 'My Tools';
   brand.setAttribute('href', '#hub');
   // Inside a tool, show a clear way back to the start screen.
   const [href, label] = backLink(location.hash.slice(1).split('/'));
@@ -32,7 +32,7 @@ function setBrand(tool) {
   menuBtn.setAttribute('href', href);
   menuBtn.setAttribute('aria-label', `Back to ${label}`);
   menuBtn.textContent = `‹ ${label}`;
-  menuBtn.classList.toggle('hidden', !['kanji', 'jp', 'schedule', 'money'].includes(tool) || !user);
+  menuBtn.classList.toggle('hidden', !['kanji', 'jp', 'schedule', 'money', 'health'].includes(tool) || !user);
 }
 
 function signInScreen() {
@@ -40,7 +40,7 @@ function signInScreen() {
   app.innerHTML = `
     <section class="card hero">
       <h1>My Tools</h1>
-      <p class="muted">Private. Sign in with your Google account to open your kanji, schedule and money plan.</p>
+      <p class="muted">Private. Sign in with your Google account to open your Japanese, schedule, money plan and health tools.</p>
       <button id="signin" class="primary block">Sign in with Google</button>
     </section>`;
   app.querySelector('#signin').onclick = async (e) => {
@@ -64,9 +64,11 @@ function notAllowed() {
 
 const todayTokyo = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tokyo' }).format(new Date());
 
+const nowTokyo = () => { const [h, m] = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Tokyo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date()).split(':'); return h * 60 + Number(m); };
+
 function hub() {
   setBrand('hub');
-  const steps = nextSteps({ today: todayTokyo(), events: data.events.list(), settings: data.settings.get(), money: data.money.get(), jp: data.jp.get() });
+  const steps = nextSteps({ today: todayTokyo(), events: data.events.list(), settings: data.settings.get(), money: data.money.get(), jp: data.jp.get(), health: data.health.get(), now: nowTokyo() });
   app.innerHTML = `
     <h1>Hi${user.name && data.mode === 'cloud' ? `, ${esc(user.name.split(' ')[0])}` : ''}</h1>
     <h2>Next</h2>
@@ -77,6 +79,7 @@ function hub() {
       <a class="tile" href="#jp"><span class="tile-icon jp">日本語</span><span>Japanese</span><span class="muted small">Study for N2</span></a>
       <a class="tile" href="#schedule"><span class="tile-icon">📅</span><span>Schedule</span><span class="muted small">Classes, shifts, pay</span></a>
       <a class="tile" href="#money"><span class="tile-icon">💴</span><span>Money plan</span><span class="muted small">Savings and budget</span></a>
+      <a class="tile" href="#health"><span class="tile-icon">🌱</span><span>Health</span><span class="muted small">Sleep, food, cooking</span></a>
     </div>
     ${data.mode === 'cloud'
       ? `<p class="muted center">Synced to your Google account. <button id="out" class="link">Sign out</button></p>`
@@ -106,6 +109,9 @@ async function route() {
   } else if (tool === 'money') {
     if (!moneyTool) { moneyTool = await import('./moneyplan.js'); moneyTool.mountMoney(data); }
     moneyTool.routeMoney(parts.slice(1));
+  } else if (tool === 'health') {
+    if (!healthTool) { healthTool = await import('./health/ui.js'); healthTool.mountHealth(data); }
+    healthTool.routeHealth(parts.slice(1));
   } else {
     hub();
   }
@@ -131,6 +137,6 @@ function loadFailed() {
 
 data.onError((msg) => (msg === 'not-allowed' ? notAllowed() : msg === 'load-failed' ? loadFailed() : toast(msg)));
 const onHub = () => { if (user && ['', '#hub'].includes(location.hash)) hub(); };
-for (const store of [data.events, data.settings, data.money, data.jp]) store.onChange(onHub);
+for (const store of [data.events, data.settings, data.money, data.jp, data.health]) store.onChange(onHub);
 window.addEventListener('hashchange', route);
 app.innerHTML = '<p class="muted center" style="margin-top:40px">Loading…</p>';
