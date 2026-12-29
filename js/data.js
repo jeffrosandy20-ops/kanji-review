@@ -144,6 +144,7 @@ function createLocal() {
       get: () => health,
       set: (h) => { health = cleanHealth(h); save('hub.health', health); ev.health.emit(health); },
       onChange: ev.health.on,
+      fresh: async () => true,
     },
   };
 }
@@ -351,7 +352,15 @@ function createCloud(config) {
       onChange: ev.money.on,
     },
     jp: { get: () => jp, set: (s) => { writeJp(cleanJp(s)).catch(fail); ev.jp.emit(jp); }, onChange: ev.jp.on },
-    health: { get: () => health, set: (h) => { writeHealth(cleanHealth(h)).catch(fail); ev.health.emit(health); }, onChange: ev.health.on },
+    health: { get: () => health, set: (h) => { writeHealth(cleanHealth(h)).catch(fail); ev.health.emit(health); }, onChange: ev.health.on,
+      // True once health, events and settings are the server's newest; false when offline.
+      fresh: async () => {
+        try {
+          await Promise.all([fb.getDocsFromServer(col('health')), fb.getDocsFromServer(col('events')), fb.getDocFromServer(fb.doc(fb.db, 'users', uid, 'settings', 'main'))]);
+          await new Promise(r => setTimeout(r, 300)); // let the listeners above take in what arrived
+          return true;
+        } catch { return false; }
+      } },
   };
 }
 

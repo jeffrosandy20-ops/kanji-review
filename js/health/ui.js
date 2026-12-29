@@ -282,7 +282,7 @@ function foodMoney() {
   return m.start && m.months[month]?.confirmed ? planChain(m, m.months, {}, month)[month]?.final.food ?? null : null;
 }
 function shopScreen() {
-  const h = state(), l = shoppingList(h, today()), got = h.main.got, food = foodMoney();
+  const h = state(), l = shoppingList(h, today(), occ, settings()), got = h.main.got, food = foodMoney();
   const row = (key, text, sub) => `<label class="check buy ${got[key] ? 'gotit' : ''}"><input type="checkbox" data-got="${esc(key)}" ${got[key] ? 'checked' : ''}><span class="grow">${text}</span><span class="muted">${sub}</span></label>`;
   const item = (i) => row(i.id, `${i.name} <span class="muted jp">${i.jp}</span>`, i.text);
   const empty = !l.items.length && !l.own.length;
@@ -310,7 +310,8 @@ function weekScreen() {
     <section class="card"><h2>Dinners for the next 7 days</h2>
       ${has ? dates.map(line).join('') : '<p class="muted">This looks at your classes and shifts, then picks dinners you have time for.</p>'}
       <button type="button" id="mk" class="block ${has ? '' : 'primary'}" style="margin-top:10px">${has ? 'Make a new plan' : 'Plan my dinners'}</button>
-      ${has ? '<a class="btn primary block" style="margin-top:8px" href="#health/shop">See the shopping list</a>' : ''}</section>
+      ${has ? '<a class="btn primary block" style="margin-top:8px" href="#health/shop">See the shopping list</a>' : ''}
+      <p class="muted small">${has ? 'When this plan ends, the next 7 days are planned by themselves.' : 'After that, a new week is planned by itself.'}</p></section>
     <section class="card"><h2>One thing to try</h2><p><b>${w.tip.text}</b></p></section>
     <section class="card"><h2>Your last 7 days</h2><table class="sum">
       ${row('Sleep', w.sleep ? `${hours(w.sleep)} a night` : none)}

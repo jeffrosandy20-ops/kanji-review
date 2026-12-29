@@ -73,12 +73,12 @@ export function dinnerRoom(occ, settings) {
 const hash = (s) => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
 const dinners = (main) => allRecipes(main).filter(r => r.kind !== 'breakfast' && !main.hidden.includes(r.id));
 
-export function planWeek(h, from, occOf, settings) {
+export function planWeek(h, from, occOf, settings, left = null) {
   const last = {};
   for (const [d, x] of Object.entries(h.days)) for (const m of x?.meals || []) if (m.r && !(last[m.r] > d)) last[m.r] = d;
   const order = dinners(h.main).sort((a, b) => (last[a.id] || '').localeCompare(last[b.id] || '') || hash(from + a.id) - hash(from + b.id));
   const plan = {}, used = new Set();
-  let batches = 0, left = null, prev = null;
+  let batches = 0, prev = null;
   for (let i = 0; i < 7; i++) {
     const d = addDays(from, i), room = dinnerRoom(occOf(d), settings);
     if (room.staff) { plan[d] = { t: 'staff' }; prev = null; continue; }
@@ -91,6 +91,22 @@ export function planWeek(h, from, occOf, settings) {
     if (r.kind === 'batch') { batches++; left = { r: r.id, n: r.serves - 1, until: addDays(d, 2), fresh: true }; }
   }
   return plan;
+}
+
+// The next 7 days, once a whole planned week has passed; null when there is nothing to do.
+// Picking single recipes is not a week plan, so it never starts one.
+export function renewPlan(h, today, occOf, settings) {
+  const plan = h.main.plan, last = Object.keys(plan).sort().at(-1);
+  if (!last || last >= today || !Array.from({ length: 7 }, (_, i) => addDays(last, -i)).every(d => plan[d])) return null;
+  // Food cooked in the last 2 days may still have portions left.
+  let left = null;
+  for (const d of [addDays(today, -2), addDays(today, -1)]) {
+    const r = plan[d]?.t === 'cook' && recipe(h.main, plan[d].r);
+    if (!r || r.kind !== 'batch') continue;
+    const n = r.serves - 1 - Object.entries(plan).filter(([k, x]) => k > d && x.t === 'left' && x.r === r.id).length;
+    if (n > 0) left = { r: r.id, n, until: addDays(d, 2), fresh: n === r.serves - 1 };
+  }
+  return { ...h.main, plan: { ...plan, ...planWeek(h, today, occOf, settings, left) }, got: {} };
 }
 
 export function swapDinner(h, date, occ, settings) {
@@ -149,10 +165,11 @@ export function dryRice(g) {
   return { dry, water: Math.round(dry * 1.4 / 10) * 10 };
 }
 
-export function shoppingList(h, today) {
+export function shoppingList(h, today, occOf, settings) {
   const need = {}, own = [];
   for (const [d, x] of Object.entries(h.main.plan).sort()) {
     if (d < today || x.t !== 'cook' || eaten(h.days[d], x.r)) continue;
+    if (occOf && dinnerRoom(occOf(d), settings).staff) continue; // a shift was added later: you eat at work
     const r = recipe(h.main, x.r);
     if (r?.own) own.push(...r.lines);
     for (const [id, g] of r?.ing || []) need[id] = (need[id] || 0) + g;
