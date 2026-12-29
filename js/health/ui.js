@@ -4,7 +4,7 @@
 //  #health/shop       shopping list                           #health/week      dinners + how the week went
 //  #health/settings   your details and wake-up time
 import { FOODS, ING, SECTIONS } from './foods.js';
-import { clock, hours, bedDate, tonightDate, eatDate, sleepMin, tonight, needs, staffMeals, dayTotals, allRecipes, recipe, dinnerRoom, planWeek, swapDinner, setDinner, dinnerOn, eaten, shoppingList, weekLook, sleepFeel, amount } from './plan.js';
+import { clock, hours, bedDate, tonightDate, eatDate, sleepMin, tonight, needs, staffMeals, dayTotals, allRecipes, recipe, dinnerRoom, planWeek, swapDinner, setDinner, dinnerOn, eaten, shoppingList, weekLook, sleepFeel, amount, spoon } from './plan.js';
 import { expandEvents, parseTime, newId } from '../events.js';
 import { addDays, parseDate, toMin } from '../pay.js';
 import { planChain } from '../money.js';
@@ -18,7 +18,7 @@ const dayLabel = (d) => (d === today() ? 'Today' : d === addDays(today(), 1) ? '
 const yen = (n) => '¥' + Math.round(n).toLocaleString('en-US');
 const FEEL = ['Very tired', 'Tired', 'Okay', 'Good', 'Great'];
 const kcal = (x) => (x === null || x === undefined ? 'calories not known' : `about ${x} kcal`);
-const veg = (v) => `${v} handful${v === 1 ? '' : 's'} of veg`;
+const veg = (v) => v === 0 ? 'add a vegetable' : `${v} handful${v === 1 ? '' : 's'} of veg`;
 
 let data = null, route = [], filter = 'all', mine = false;
 const state = () => data.health.get();
@@ -198,7 +198,7 @@ function addScreen() {
 }
 
 // ---------- recipes ----------
-const FILTERS = { all: ['All', () => true], quick: ['10 min', r => r.min <= 10], breakfast: ['Breakfast', r => r.kind === 'breakfast'], batch: ['Cook once, eat 2-4 times', r => r.kind === 'batch'], own: ['Mine', r => r.own] };
+const FILTERS = { all: ['All', () => true], quick: ['10 min', r => r.min <= 10], breakfast: ['Breakfast', r => r.kind === 'breakfast'], batch: ['Cook once, eat 2-4 times', r => r.kind === 'batch'], own: ['From my notes', r => r.own || r.mine] };
 function cookScreen() {
   const h = state(), all = allRecipes(h.main), shown = all.filter(r => !h.main.hidden.includes(r.id) && FILTERS[filter][1](r)).sort((a, b) => a.min - b.min);
   const hidden = all.filter(r => h.main.hidden.includes(r.id));
@@ -215,7 +215,7 @@ function recipeScreen(id) {
   const h = state(), r = recipe(h.main, id);
   if (!r) { location.replace('#health/cook'); return; }
   const d = eatDate(today(), nowMin()), hidden = h.main.hidden.includes(id);
-  const fmt = ([i, g]) => { const x = ING[i]; return `<tr><td>${x.name} <span class="muted jp">${x.jp}</span></td><td>${i === 'rice' ? `${g} g` : x.section === 'home' ? `${g} g${g >= 5 ? ` (about ${Math.max(1, Math.round(g / 5))} tsp)` : ' (a little)'}` : x.piece && g % x.piece ? `${g} g` : amount(x, g)}</td></tr>`; };
+  const fmt = ([i, g]) => { const x = ING[i]; return `<tr><td>${x.name} <span class="muted jp">${x.jp}</span></td><td>${i === 'rice' ? `${g} g` : x.section === 'home' ? spoon(x, g) : x.piece && g % x.piece ? `${g} g` : amount(x, g)}</td></tr>`; };
   app.innerHTML = `<h1>${esc(r.name)}</h1>
     <p class="muted">${r.min} minutes · makes ${r.serves === 1 ? '1 meal' : `${r.serves} meals`}${r.own ? '' : ` · about ${yen(r.yen)} each`}</p>
     <p>One meal: <b>${kcal(r.kcal)}</b>${r.p ? `, ${r.p} g protein` : ''}${r.v ? `, ${r.v} handfuls of vegetables` : ''}</p>

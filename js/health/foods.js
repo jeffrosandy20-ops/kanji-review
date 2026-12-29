@@ -58,11 +58,27 @@ const I = {
   starch: ['Potato starch', '片栗粉', 338, 0.1, 0, 40, 'home'],
   garlic: ['Garlic (tube is fine)', 'にんにく', 129, 6.4, 0, 150, 'home'],
   ginger: ['Ginger (tube is fine)', 'しょうが', 28, 0.9, 0, 150, 'home'],
+  beef: ['Thin-sliced beef', '牛バラ薄切り肉', 338, 14.4, 0, 250, 'meat'],
+  loin: ['Pork loin', '豚ロース', 248, 19.3, 0, 180, 'meat'],
+  sausage: ['Pork sausages', 'あらびきウインナー', 319, 11.5, 0, 160, 'meat', 20, 'sausage'],
+  creamcheese: ['Cream cheese', 'クリームチーズ', 313, 8.2, 0, 200, 'cold'],
+  parmesan: ['Parmesan cheese', 'パルメザンチーズ', 445, 44, 0, 400, 'cold'],
+  butter: ['Butter', 'バター', 700, 0.6, 0, 250, 'cold'],
+  flour: ['Flour', '薄力粉', 349, 8.3, 0, 25, 'home'],
+  sake: ['Cooking sake', '料理酒', 95, 0.2, 0, 30, 'home'],
+  honey: ['Honey', 'はちみつ', 329, 0.3, 0, 120, 'home'],
+  vinegar: ['Vinegar', '酢', 46, 0.2, 0, 30, 'home'],
+  worcester: ['Worcestershire sauce', 'ウスターソース', 117, 1, 0, 50, 'home'],
+  kecap: ['Kecap manis', 'ケチャップマニス', 270, 4, 0, 150, 'home'],
   chili: ['Chili flakes', '一味唐辛子', 412, 16.2, 0, 400, 'home'],
 };
 export const SECTIONS = { veg: 'Vegetables & fruit', meat: 'Meat, fish & eggs', cold: 'Tofu, dairy & fridge', frozen: 'Frozen', dry: 'Noodles, bread & cans', home: 'Check you still have these at home' };
 export const ING = Object.fromEntries(Object.entries(I).map(([id, [name, jp, kcal, p, veg, yen, section, piece, pieceName]]) =>
   [id, { id, name, jp, kcal, p, veg: !!veg, yen, section, ...(piece ? { piece, pieceName } : {}) }]));
+
+// Grams in one tablespoon (15 ml); anything not listed is close to 15.
+const TBSP = { soy: 18, mirin: 18, miso: 18, honey: 21, kecap: 20, worcester: 18, sauce: 18, oil: 12, sesame: 12, mayo: 12, sugar: 9, starch: 9, flour: 9, stock: 9, dashi: 9 };
+for (const [id, g] of Object.entries(TBSP)) ING[id].tbsp = g;
 
 const VEG_PORTION = 70; // g; five a day is the usual 350 g goal
 
@@ -89,10 +105,6 @@ const R = [
     ['Fry the eggs in a little oil until set, then take them out.', 'Toast the bread in the same pan, both sides.', 'Fill with egg, cheese and sliced tomato.'], 'You can eat it on the way.'],
   ['miso-tofu-egg', 'Rice with egg & tofu miso soup', 'breakfast', 10, 1, 'egg', [['rice', 150], ['tofu', 150], ['egg', 50], ['komatsuna', 70], ['miso', 15], ['dashi', 2]],
     ['Boil 250 ml water with the dashi powder.', 'Add chopped greens and tofu cubes, cook 2 minutes.', 'Drop in the egg, lid on, 3 minutes.', 'Turn off the heat and stir in the miso. Eat with rice.'], ''],
-  ['oyakodon', 'Chicken & egg bowl (oyakodon)', 'main', 20, 1, 'chicken', [['rice', 200], ['thigh', 120], ['egg', 100], ['onion', 100], ['soy', 15], ['mirin', 15], ['dashi', 1]],
-    ['Simmer sliced onion in 80 ml water, soy sauce, mirin and dashi for 3 minutes.', 'Add chicken in small pieces and cook 6-7 minutes, until no pink is left.', 'Pour in the beaten eggs, lid on, 1 minute.', 'Slide it onto rice.'], ''],
-  ['ginger-pork', 'Ginger pork with cabbage', 'main', 15, 1, 'pork', [['rice', 200], ['pork', 130], ['onion', 70], ['cabbage', 100], ['soy', 15], ['mirin', 15], ['ginger', 8], ['oil', 5]],
-    ['Slice the cabbage thin and put it on a plate.', 'Fry the pork and sliced onion in oil until the pork is fully cooked.', 'Add soy sauce, mirin and ginger, cook 1 minute.', 'Put it on the cabbage and eat with rice.'], ''],
   ['nasi-goreng', 'Nasi goreng with egg', 'main', 15, 1, 'egg', [['rice', 200], ['egg', 100], ['breast', 60], ['komatsuna', 80], ['negi', 20], ['cucumber', 50], ['soy', 12], ['sugar', 5], ['garlic', 5], ['chili', 1], ['oil', 8]],
     ['Fry one egg and take it out.', 'Fry garlic, chili and small pieces of chicken until cooked through.', 'Add the other egg and scramble, then add rice and chopped greens on high heat.', 'Add soy sauce and sugar (or kecap manis if you have it). Top with the fried egg and cucumber.'], 'Best with leftover cold rice.'],
   ['mapo-tofu', 'Easy mapo tofu', 'main', 20, 1, 'pork', [['rice', 180], ['tofu', 200], ['porkmince', 80], ['negi', 40], ['miso', 12], ['soy', 6], ['sugar', 3], ['garlic', 5], ['ginger', 5], ['chili', 1], ['starch', 5], ['sesame', 4]],
@@ -136,7 +148,33 @@ const R = [
   ['coconut-chicken', 'Coconut chicken curry', 'batch', 35, 3, 'chicken', [['rice', 540], ['thigh', 350], ['coconut', 300], ['onion', 200], ['potato', 150], ['spinach', 200], ['garlic', 10], ['ginger', 10], ['roux', 40], ['stock', 5], ['oil', 5]],
     ['Fry onion, garlic and ginger, then brown the chicken.', 'Add coconut milk, potato, stock and 250 ml water. Simmer 18 minutes.', 'Add spinach. Turn off the heat, melt in the curry roux, 3 more minutes.', 'Cool the rest quickly and put it in the fridge.'], ''],
 ];
-export const RECIPES = R.map(([id, name, kind, min, serves, main, ing, steps, note]) => ({ id, name, kind, min, serves, main, ing, steps, note, ...nutrition(ing, serves) }));
+// From the owner's own notes, shortened. IH levels are the ones written there.
+const MINE = [
+  ['honey-garlic-chicken', 'Honey-garlic braised chicken', 'main', 15, 1, 'chicken', [['rice', 180], ['thigh', 200], ['soy', 27], ['honey', 21], ['garlic', 3], ['oil', 2]],
+    ['Cut the chicken into bite-sized pieces. Mix soy sauce, honey, garlic and 2 tbsp water.', 'IH 3: spread the oil in the pan. Cook the chicken 2 minutes, turn, 2 more minutes.', 'IH 4: pour in the sauce, put the lid on right away, 3 minutes.', 'IH 2-3: lid off. Let it bubble 1-2 minutes, turning the chicken, until the sauce is thick and shiny.', 'Cut the biggest piece to check there is no pink.'], 'No vegetable in this one. Heat some frozen broccoli with it.'],
+  ['teriyaki-salmon', 'Teriyaki salmon', 'main', 15, 1, 'fish', [['rice', 180], ['salmon', 120], ['starch', 5], ['oil', 4], ['soy', 18], ['mirin', 18], ['sake', 15], ['sugar', 3]],
+    ['Dry the salmon well with a paper towel, then dust it lightly with starch.', 'Mix soy sauce, mirin, sake and sugar in a cup.', 'IH 4: heat the oil. Skin side down, 3 minutes without moving it. Turn, 2-3 more minutes.', 'Wipe the fat out of the pan with a paper towel, or the sauce will not stick.', 'IH 3: stir the sauce and pour it in. Keep spooning it over the fish for about 1 minute until thick and shiny.'], 'No vegetable in this one. Add frozen spinach or a tomato.'],
+  ['oyakodon', 'Oyakodon', 'main', 20, 1, 'chicken', [['rice', 200], ['thigh', 120], ['onion', 100], ['egg', 100], ['soy', 18], ['mirin', 18], ['sugar', 2], ['dashi', 1]],
+    ['Mix 3 tbsp water, soy sauce, mirin, sugar and dashi in a small pan (20 cm is best). Beat the eggs only a little.', 'IH 4: add the sliced onion and simmer 2 minutes.', 'Lay the chicken on top. 3 minutes, turn, 2 more minutes, until cooked through.', 'IH 3: pour in about 80% of the egg from the middle outwards. Lid on, 1 minute.', 'Pour in the rest, turn the IH off, lid on, 30-45 seconds. Slide it onto rice.'], ''],
+  ['chicken-namban', 'Chicken namban', 'main', 30, 1, 'chicken', [['rice', 150], ['thigh', 200], ['egg', 100], ['onion', 50], ['starch', 18], ['oil', 15], ['mayo', 36], ['vinegar', 30], ['soy', 27], ['sugar', 14], ['mirin', 9]],
+    ['Tartar sauce: microwave the chopped onion 30-45 seconds. Mash 1 boiled egg and mix with the onion, mayonnaise and a pinch of salt, pepper and sugar.', 'Glaze: microwave vinegar, soy sauce, sugar and mirin 30 seconds. Pour it into a wide bowl.', 'Season the chicken, coat it in starch, then dip it in the other egg, beaten.', 'IH 4: a thin layer of oil. Fry 3-4 minutes, turn, 3 more minutes until cooked through.', 'Put the hot chicken in the glaze for 15-20 seconds, turning it. Top with the tartar sauce.'], 'A big meal, and the most work. Good for a free day.'],
+  ['gyudon', 'Gyudon', 'main', 15, 1, 'beef', [['rice', 200], ['beef', 130], ['onion', 100], ['soy', 27], ['mirin', 18], ['sake', 15], ['sugar', 3], ['ginger', 3], ['dashi', 1.5]],
+    ['IH 4: boil 100 ml water with dashi, soy sauce, mirin, sake, sugar and ginger.', 'Add the sliced onion, lower the heat a little, lid on, 4-5 minutes until soft.', 'Lid off. Add the beef, separating the slices, 3-4 minutes until cooked.', 'Skim off any brown foam. Put it on rice.'], ''],
+  ['garlic-butter-pork', 'Garlic butter pork, potatoes & mushrooms', 'main', 20, 1, 'pork', [['loin', 125], ['potato', 150], ['shimeji', 100], ['butter', 13], ['soy', 18], ['garlic', 5], ['oil', 4]],
+    ['Cut the potato into 1.5 cm cubes. Microwave with 1 tbsp water, covered with a plate, 600 W for 3 minutes. Drain.', 'IH 4: fry the potato and mushrooms in the oil 3-4 minutes until golden. Take them out.', 'Dry the pork, cut it into 2.5 cm squares, add salt and pepper. Fry with the garlic 1 minute on each side until no pink is left.', 'IH 2: put everything back, add butter and soy sauce, and toss 30 seconds.'], ''],
+  ['okonomiyaki', 'Okonomiyaki', 'main', 20, 1, 'egg', [['cabbage', 150], ['onion', 50], ['flour', 60], ['egg', 55], ['oil', 10], ['ketchup', 20], ['worcester', 15], ['soy', 5], ['honey', 5], ['mayo', 8]],
+    ['Sauce: mix ketchup, Worcestershire sauce, soy sauce and honey.', 'Mix flour, 70 ml water, the egg and a pinch of salt until smooth. Baking powder (1/4 tsp) makes it fluffier.', 'Fold in the finely cut cabbage and onion.', 'Medium-low heat: oil, then all the mix, about 2 cm thick. Don\'t press it. Lid on, 4-5 minutes.', 'Turn it over, lid on, 4-5 more minutes. Top with the sauce and mayonnaise.'], ''],
+  ['tuscan-sausage-pasta', 'Creamy Tuscan sausage pasta', 'batch', 25, 2, 'sausage', [['pasta', 150], ['sausage', 120], ['creamcheese', 65], ['spinach', 100], ['parmesan', 30], ['garlic', 15], ['oil', 12]],
+    ['IH 7-8: boil 1.5 l water with 1 tbsp salt. Cook the pasta 1 minute less than the pack says. Save 100 ml of the water.', 'IH 4-5: fry sliced sausages and garlic in the oil 3-4 minutes.', 'IH 2-3: add the cream cheese and 4 tbsp pasta water. Mash and stir 1-2 minutes until smooth.', 'Stir in the parmesan and black pepper, then the spinach, 1 minute.', 'IH 3-4: toss with the pasta 1 minute. Add more pasta water if it is thick.'], ''],
+  ['bulgogi-pork', 'Korean soy-sesame bulgogi pork', 'batch', 20, 2, 'pork', [['rice', 400], ['pork', 225], ['negi', 100], ['garlic', 10], ['soy', 36], ['sugar', 9], ['sesame', 12], ['oil', 4]],
+    ['Mix soy sauce, sugar, sesame oil and garlic with the pork. Leave it 5-10 minutes.', 'IH 5-6: heat the oil 1 minute.', 'Lay the pork flat and cook 2-3 minutes without moving it much.', 'Add sliced green onion, 1-2 minutes, until the pork is cooked and shiny. Eat on rice, with sesame seeds if you have them.'], ''],
+  ['ayam-mentega', 'Ayam goreng mentega', 'batch', 25, 2, 'chicken', [['rice', 400], ['thigh', 275], ['onion', 100], ['garlic', 15], ['butter', 15], ['oil', 12], ['starch', 9], ['kecap', 40], ['soy', 18], ['worcester', 6], ['vinegar', 5]],
+    ['Dry the chicken, add salt and pepper, and coat it lightly in starch.', 'Mix kecap manis, soy sauce, Worcestershire sauce and vinegar.', 'IH 5-6: heat the oil 1 minute. Cook the chicken 3-4 minutes on each side until cooked through. Take it out.', 'IH 4: melt the butter, fry garlic and onion 2 minutes.', 'Add the sauce, 30 seconds. Put the chicken back and toss 1-2 minutes.'], 'Pan-fried in a little oil. No kecap manis? Use soy sauce and more sugar.'],
+  ['ginger-pork', 'Pork & onion ginger stir-fry', 'batch', 15, 2, 'pork', [['rice', 400], ['pork', 225], ['onion', 100], ['ginger', 15], ['soy', 36], ['mirin', 18], ['sake', 15], ['oil', 12]],
+    ['Mix ginger, soy sauce, mirin and sake.', 'IH 4-5: fry the sliced onion in the oil 3-4 minutes until soft. Push it to one side.', 'IH 5-6: spread out the pork and cook 2 minutes until it changes colour.', 'Pour in the sauce and stir 1-2 minutes until the pork is cooked and shiny. Eat with rice.'], ''],
+];
+const build = (mine) => ([id, name, kind, min, serves, main, ing, steps, note]) => ({ id, name, kind, min, serves, main, ing, steps, note, ...(mine ? { mine } : {}), ...nutrition(ing, serves) });
+export const RECIPES = [...MINE.map(build(true)), ...R.map(build(false))];
 
 // Everyday foods for one-tap logging: [name, kcal, protein, vegetable portions]
 const F = {

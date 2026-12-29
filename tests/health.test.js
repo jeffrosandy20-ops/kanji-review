@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ING, RECIPES, FOODS, SECTIONS, nutrition } from '../js/health/foods.js';
 import { cleanHealth, emptyHealth, healthDocs, healthFromDocs } from '../js/health/state.js';
-import { bedDate, eatDate, sleepMin, wakePlan, tonight, needs, staffMeals, dayTotals, dinnerRoom, planWeek, swapDinner, dinnerOn, shoppingList, weekLook, amount } from '../js/health/plan.js';
+import { spoon, bedDate, eatDate, sleepMin, wakePlan, tonight, needs, staffMeals, dayTotals, dinnerRoom, planWeek, swapDinner, dinnerOn, shoppingList, weekLook, amount } from '../js/health/plan.js';
 import { nextSteps, backLink } from '../js/next.js';
 import { withDefaults, withMoneyDefaults } from '../js/data.js';
 import { emptyJp } from '../js/jp/progress.js';
@@ -20,9 +20,9 @@ test('recipes: real ingredients, no carrots, no deep frying, sensible numbers', 
     const text = JSON.stringify(r).toLowerCase();
     assert.ok(!/deep.?fr/.test(text), r.id);
     assert.ok(!r.ing.some(([i]) => /carrot/i.test(ING[i].name)), r.id);
-    assert.ok(r.kcal >= 330 && r.kcal <= 950, `${r.id} ${r.kcal}`);
+    assert.ok(r.kcal >= 330 && r.kcal <= (r.mine ? 1400 : 950), `${r.id} ${r.kcal}`);
     assert.ok(r.p >= 14, `${r.id} protein ${r.p}`);
-    assert.ok(r.v >= 0.5, `${r.id} veg ${r.v}`);
+    assert.ok(r.v >= 0.5 || /vegetable/.test(r.note), `${r.id} veg ${r.v}`);
     assert.ok(r.steps.length >= 2 && r.min >= 5);
     assert.ok(r.kind === 'batch' ? r.serves > 1 : r.serves === 1, r.id);
   }
@@ -30,6 +30,22 @@ test('recipes: real ingredients, no carrots, no deep frying, sensible numbers', 
   for (const i of Object.values(ING)) assert.ok(SECTIONS[i.section], i.id);
   for (const l of Object.values(FOODS)) for (const f of l) assert.ok(f.name && f.kcal > 0);
   assert.deepEqual(nutrition([['egg', 100]], 2), { kcal: 70, p: 6, v: 0, yen: 30 });
+});
+
+test('recipes from the owner\'s notes: all there, two-meal ones also fit busy evenings', () => {
+  const own = RECIPES.filter(r => r.mine);
+  assert.equal(own.length, 11);
+  const h = emptyHealth(); h.main.hidden = RECIPES.filter(r => r.id !== 'bulgogi-pork').map(r => r.id);
+  const plan = planWeek(h, D, () => [ev({ start: '16:20', end: '17:50' })], settings);
+  assert.deepEqual(plan[D], { t: 'cook', r: 'bulgogi-pork' });
+  assert.deepEqual(plan['2030-03-05'], { t: 'left', r: 'bulgogi-pork' });
+});
+
+test('small amounts are shown in spoons', () => {
+  assert.equal(spoon(ING.soy, 18), '1 tbsp');
+  assert.equal(spoon(ING.soy, 27), '1½ tbsp');
+  assert.equal(spoon(ING.sugar, 3), '1 tsp');
+  assert.equal(spoon(ING.chili, 1), 'a little');
 });
 
 test('a night belongs to the morning you wake up', () => {

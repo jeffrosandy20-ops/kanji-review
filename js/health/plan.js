@@ -84,7 +84,7 @@ export function planWeek(h, from, occOf, settings) {
     if (room.staff) { plan[d] = { t: 'staff' }; prev = null; continue; }
     if (left && d <= left.until && left.n > 0 && (left.fresh || room.min <= 15)) { plan[d] = { t: 'left', r: left.r }; left.n--; left.fresh = false; continue; }
     const fits = order.filter(r => r.min <= room.min && !used.has(r.id));
-    const pool = room.batch && batches < 2 && fits.some(r => r.kind === 'batch') ? fits.filter(r => r.kind === 'batch') : fits.filter(r => r.kind !== 'batch');
+    const pool = room.batch && batches < 2 && fits.some(r => r.kind === 'batch') ? fits.filter(r => r.kind === 'batch') : fits.filter(r => r.kind !== 'batch' || (r.mine && batches < 2)); // quick two-meal dinners fit busy days too
     const r = pool.find(x => !x.main || x.main !== prev) || pool[0];
     if (!r) { plan[d] = { t: 'none' }; continue; }
     plan[d] = { t: 'cook', r: r.id }; used.add(r.id); prev = r.main;
@@ -97,7 +97,7 @@ export function swapDinner(h, date, occ, settings) {
   const plan = { ...h.main.plan }, old = plan[date]?.r;
   const room = dinnerRoom(occ, settings);
   const taken = new Set(Object.values(plan).map(x => x.r));
-  const ring = dinners(h.main).filter(r => r.kind !== 'batch' && r.min <= (room.staff ? 20 : room.min)).sort((a, b) => hash(date + a.id) - hash(date + b.id));
+  const ring = dinners(h.main).filter(r => (r.kind !== 'batch' || r.mine) && r.min <= (room.staff ? 20 : room.min)).sort((a, b) => hash(date + a.id) - hash(date + b.id));
   const at = ring.findIndex(r => r.id === old);
   const next = [...ring.slice(at + 1), ...ring.slice(0, Math.max(0, at))].find(r => !taken.has(r.id));
   if (!next) return plan;
@@ -125,6 +125,13 @@ export function amount(x, g) {
   if (!x.piece) return `${Math.ceil(g / 10) * 10} g`;
   const n = Math.max(1, Math.ceil(g / x.piece - 0.05));
   return `${n} ${x.pieceName}${n === 1 ? '' : /o$/.test(x.pieceName) ? 'es' : 's'}`;
+}
+
+// Seasonings in spoons: grams in one tablespoon differ a lot between them.
+export function spoon(x, g) {
+  const half = (n) => { const h = Math.max(1, Math.round(n * 2)); return `${h > 1 ? Math.floor(h / 2) : ''}${h % 2 ? '½' : ''}`; };
+  const t = g / (x.tbsp || 15);
+  return t >= 0.9 ? `${half(t)} tbsp` : t * 3 >= 0.4 ? `${half(t * 3)} tsp` : 'a little';
 }
 
 export function shoppingList(h, today) {
