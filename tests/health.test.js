@@ -133,8 +133,9 @@ test('breakfasts: planned for the same days, never spoiled, quick when the day s
   assert.equal(list.length, 21);
   list.forEach(([d, id], i) => { assert.equal(by[id].kind, 'breakfast'); for (const [x] of by[id].ing) assert.ok((KEEP[x] ?? 99) >= i, `${id} ${x} ${i}`); if (i) assert.notEqual(id, list[i - 1][1]); });
   for (const id of Object.values(planMornings(h, { from: D, days: 14 }, () => [ev({ start: '09:00' })]))) assert.ok(by[id].min <= 5, id);
-  assert.equal(Object.keys(planMornings(h, { from: D, days: 14, b: 2 }, none)).length, 7);
-  assert.deepEqual(planMornings(h, { from: D, days: 14, b: 0 }, none), {});
+  const eggy = (id) => by[id].ing.some(([x]) => x === 'egg');
+  assert.ok(RECIPES.filter(r => r.kind === 'breakfast' && !eggy(r.id)).length >= 5);
+  for (const n of [14, 16, 21]) { const l = Object.entries(planMornings(h, { from: D, days: n }, none)).sort().map(([, id]) => id); assert.ok(l.filter(eggy).length <= Math.ceil(n / 2)); l.forEach((id, i) => { if (i) assert.ok(!(eggy(id) && eggy(l[i - 1]))); }); }
   h.main.hidden = ['banana-oats']; assert.ok(!Object.values(planMornings(h, { from: D, days: 14 }, none)).includes('banana-oats'));
 });
 
@@ -144,18 +145,28 @@ test('breakfasts: on the shopping list, kept on staff-meal days, erased and rene
   assert.equal(shoppingList(h, D, work, settings).items.find(i => i.id === 'bacon').text, '2 slices');
   h.days[D] = { meals: [{ id: 'a', n: 'x', kcal: 1, p: 1, v: 0, r: 'egg-bacon-bowl' }] }; // eaten as a snack counts too
   assert.equal(shoppingList(h, D, work, settings).items.length, 0);
-  const p = planned('2030-03-01', 15, { half: true, b: 2 });
-  assert.equal(Object.keys(p.main.morning).length, 8);
+  const p = planned('2030-03-01', 15, { half: true });
+  assert.equal(Object.keys(p.main.morning).length, 15);
   const r = renewPlan(p, '2030-03-13', none, settings);
-  assert.equal(r.period.b, 2); assert.equal(Object.keys(r.morning).length, 16);
+  assert.equal(Object.keys(r.morning).length, 31);
   assert.deepEqual(cleanHealth(p).main.morning, p.main.morning); assert.deepEqual(cleanHealth(p).main.period, p.main.period);
-  assert.deepEqual(Object.keys(erasePlan(p, '2030-03-05').morning), ['2030-03-01', '2030-03-03']);
+  assert.deepEqual(Object.keys(erasePlan(p, '2030-03-05').morning), ['2030-03-01', '2030-03-02', '2030-03-03', '2030-03-04']);
   // a plan made before breakfasts existed: add them, dinners untouched
   const old = planned(D, 14); delete old.main.morning;
   const a = addMornings(old, '2030-03-06', none);
   assert.equal(Object.keys(a.morning).sort()[0], '2030-03-06'); assert.equal(Object.keys(a.morning).length, 12); assert.deepEqual(a.plan, old.main.plan);
   const s = swapMorning({ ...old, main: a }, '2030-03-16'), was = a.morning['2030-03-16'];
   assert.notEqual(s['2030-03-16'], was); for (const [x] of RECIPES.find(q => q.id === s['2030-03-16']).ing) assert.ok((KEEP[x] ?? 99) >= 12);
+});
+
+test('no breakfast today: off the list, still fine as a snack, and counted before the next shop', () => {
+  const h = emptyHealth(); h.main.period = { from: D, days: 2 }; h.main.morning = { [D]: 'egg-bacon-bowl' }; h.days[D] = { noMorning: true };
+  assert.equal(shoppingList(h, D, none, settings).items.length, 0);
+  assert.deepEqual(cleanHealth(h).days[D], { noMorning: true });
+  assert.equal(shoppingList(h, D, none, settings).skipped, 0);
+  h.days['2030-03-01'] = { noMorning: true }; h.main.morning['2030-03-01'] = 'banana-oats';
+  h.days['2030-03-02'] = { noMorning: true, meals: [{ id: 'a', n: 'x', kcal: 1, p: 1, v: 0, r: 'egg-rice-soup' }] }; h.main.morning['2030-03-02'] = 'egg-rice-soup'; // had it as a snack
+  assert.equal(shoppingList(h, D, none, settings).skipped, 1);
 });
 
 test('erasing a plan clears it from today on, and nothing plans itself again', () => {

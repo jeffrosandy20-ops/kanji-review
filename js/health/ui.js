@@ -132,7 +132,8 @@ function morningCard(d) {
   if (!r) return '';
   return `<section class="card"><h2>Breakfast or snack</h2>
     <a class="chapter" href="#health/cook/${esc(r.id)}"><div class="grow"><div class="name">${esc(r.name)}</div><div class="muted">${r.min} min · ${kcal(r.kcal)}</div></div><span class="muted">Recipe ›</span></a>
-    ${eaten(h.days[d], r.id) ? '<p class="good">✓ Eaten</p>' : '<div class="two"><button type="button" id="ate-am">I ate this</button><button type="button" id="other-am">Something else</button></div><p class="muted small">Not hungry in the morning? Have it later as a snack.</p>'}</section>`;
+    ${eaten(h.days[d], r.id) ? '<p class="good">✓ Eaten</p>' : h.days[d]?.noMorning ? '<p>No breakfast today. That\'s fine. <button type="button" id="yes-am" class="link">Undo</button></p><button type="button" id="ate-am" class="block">I ate it later as a snack</button>'
+    : '<div class="two"><button type="button" id="ate-am">I ate this</button><button type="button" id="other-am">Something else</button></div><button type="button" id="no-am" class="block" style="margin-top:10px">No breakfast today</button>'}</section>`;
 }
 function dinnerCard(d) {
   const ice = thaw(state(), d, occ, settings()).map(id => ING[id].name.toLowerCase());
@@ -170,6 +171,8 @@ function todayScreen() {
   wireSleep();
   on('#ate', (e) => { changeDay(d, x => logRecipe(x, recipe(h.main, e.dataset.r))); toast('Added'); });
   on('#ate-am', () => { changeDay(d, x => logRecipe(x, recipe(h.main, h.main.morning[d]))); toast('Added'); });
+  on('#no-am', () => changeDay(d, x => { x.noMorning = true; }));
+  on('#yes-am', () => changeDay(d, x => { delete x.noMorning; }));
   on('#other-am', () => change(x => { x.main.morning = swapMorning(x, d); }));
   on('#other', () => change(x => { x.main.plan = refill(x, swapDinner(x, d, occ(d), settings())); }));
   on('[data-del]', (e) => changeDay(d, x => { x.meals = x.meals.filter(m => m.id !== e.dataset.del); }));
@@ -314,6 +317,7 @@ function shopScreen() {
   app.innerHTML = `${nav('shop')}<h1>Shopping list</h1>
     ${empty ? '<p class="muted">The list is made from your planned meals. Nothing is planned yet.</p><a class="btn primary block" href="#health/week">Plan my meals</a>' : `
     <p class="muted">${pd ? `For your meals on <b>${span(pd)}</b>${today() > pd.from ? ', from today on' : ''}. ` : 'For your planned dinners. '}Tap what you have or have bought.</p>
+    ${l.skipped ? `<p class="small"><b>You skipped ${l.skipped} breakfast${l.skipped === 1 ? '' : 's'} before this.</b> Look for leftover bread, eggs and cans at home first.</p>` : ''}
     ${l.before.length ? `<p class="small">Not on this list: ${l.before.map(x => `<a href="#health/cook/${esc(x.r)}">${esc(recipe(h.main, x.r).name)}</a> (${dayLabel(x.d)})`).join(', ')}, because this list starts on ${dm(pd.from)}.</p>` : ''}
     ${Object.entries(SECTIONS).filter(([k]) => k !== 'home').map(([k, name]) => { const x = l.items.filter(i => i.section === k); return x.length ? `<section class="card"><h2>${name}</h2>${x.map(item).join('')}</section>` : ''; }).join('')}
     ${l.own.length ? `<section class="card"><h2>From my own recipes</h2>${[...new Set(l.own)].map(x => row(`own:${x}`, esc(x), '')).join('')}</section>` : ''}
@@ -335,8 +339,7 @@ function weekScreen() {
   const dates = has ? Array.from({ length: Math.min(40, Math.round((Date.parse(ahead.at(-1)) - Date.parse(ahead[0])) / 864e5) + 1) }, (_, i) => addDays(ahead[0], i)) : [];
   const choices = periods(t), spare = (h.main.spare || []).map(id => recipe(h.main, id)).filter(Boolean);
   const hasAm = Object.keys(h.main.morning || {}).some(d => d >= t);
-  const choose = `<label for="bf">Breakfasts to plan (fine as a snack too)</label><select id="bf"><option value="1">Every day</option><option value="2" ${pd?.b === 2 ? 'selected' : ''}>Every other day</option><option value="0" ${pd?.b === 0 ? 'selected' : ''}>None</option></select>
-      <p style="margin-bottom:8px">Which days are you shopping for?</p>
+  const choose = `<p style="margin-bottom:8px">Which days are you shopping for?</p>
       ${choices.map((p, i) => `<button type="button" class="block" data-period="${i}" style="margin-bottom:8px"><b>${span(p)}</b><br><span class="muted small">${p.half ? `${p.days} days${p.from === t ? ', from today' : ''}` : '2 weeks from today'}</span></button>`).join('')}
       <details id="d-dates"><summary>Other dates</summary><form id="pf" class="two"><div><label for="pa">First day</label><input id="pa" type="date" min="${t}" value="${t}"></div><div><label for="pz">Last day</label><input id="pz" type="date" min="${t}" value="${addDays(t, 13)}"></div>
       <button class="block" style="grid-column:1/-1">Plan these days</button></form><p id="perr" class="err small" role="alert"></p></details>`;
@@ -374,10 +377,9 @@ function weekScreen() {
     <p class="muted small">Still tired after 2-3 weeks of good sleep? Ask your school's health centre or a doctor.</p>`;
   on('#addam', () => { change(x => { x.main = addMornings(x, t, occ); }); toast('Breakfasts added to the plan and the list'); });
   const start = (p) => {
-    const b = Number($('#bf').value);
     if (ahead.some(d => d >= p.from) && !confirm(`Replace the meals from ${dm(p.from)} on?`)) return;
     app.querySelector('#d-new')?.removeAttribute('open');
-    change(x => { x.main = startPlan(x, { ...p, b }, occ, settings()); }); toast(`Planned ${span(p)}`); scrollTo(0, 0);
+    change(x => { x.main = startPlan(x, p, occ, settings()); }); toast(`Planned ${span(p)}`); scrollTo(0, 0);
   };
   on('#erase', () => { if (confirm('Erase all planned meals from today on, and the shopping list?')) { change(x => { x.main = erasePlan(x, t); }); toast('Erased'); scrollTo(0, 0); } });
   on('[data-period]', (e) => start(choices[Number(e.dataset.period)]));

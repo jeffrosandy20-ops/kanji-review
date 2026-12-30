@@ -117,21 +117,23 @@ export function planWeek(h, from, occOf, settings, left = null, days = 7) {
   return plan;
 }
 
-// Breakfasts (or snacks) for the same days. period.b: 1 or nothing = every day, 2 = every other day, 0 = none.
+// Breakfasts (or snacks) for the same days, never eggs two days in a row.
 const mornings = (h, day) => allRecipes(h.main).filter(r => r.kind === 'breakfast' && !h.main.hidden.includes(r.id) && keeps(r, day));
-export function planMornings(h, { from, days, b = 1 }, occOf, start = from) {
+const eggy = (r) => !!r?.ing.some(([id]) => id === 'egg');
+export function planMornings(h, { from, days }, occOf, start = from) {
   const out = {}, used = {};
-  if (b) for (let i = 0; i < days; i += b) {
+  let prev = null;
+  for (let i = 0; i < days; i++) {
     const d = addDays(from, i), early = occOf(d).some(e => toMin(e.start) < 630);
     if (d < start) continue;
-    const can = mornings(h, i), quick = can.filter(r => r.min <= 5), prev = out[addDays(d, -b)];
+    const can = mornings(h, i), quick = can.filter(r => r.min <= 5);
     const ring = (early && quick.length ? quick : can).sort((x, y) => (used[x.id] ?? -1) - (used[y.id] ?? -1) || hash(from + x.id) - hash(from + y.id));
-    const r = ring.find(x => x.id !== prev) || ring[0];
-    if (r) { out[d] = r.id; used[r.id] = i; }
+    const r = ring.find(x => x.id !== prev?.id && !(eggy(x) && eggy(prev))) || ring.find(x => x.id !== prev?.id) || ring[0];
+    if (r) { out[d] = r.id; used[r.id] = i; prev = r; }
   }
   return out;
 }
-export const addMornings = (h, today, occOf) => ({ ...h.main, morning: { ...h.main.morning, ...planMornings(h, { ...h.main.period, b: 1 }, occOf, today) }, period: { ...h.main.period, b: 1 } });
+export const addMornings = (h, today, occOf) => ({ ...h.main, morning: { ...h.main.morning, ...planMornings(h, h.main.period, occOf, today) } });
 export function swapMorning(h, d) {
   const ring = mornings(h, inPlan(h, d)), at = ring.findIndex(r => r.id === h.main.morning?.[d]);
   return ring.length ? { ...h.main.morning, [d]: ring[(at + 1) % ring.length].id } : h.main.morning;
@@ -216,7 +218,6 @@ export function renewPlan(h, today, occOf, settings) {
   const from = today > end ? today : addDays(end, 1);
   let next = { from, days: period.days };
   if (period.half) { next = half(from); if (next.days < 5) next = half(from, halfEnd(addDays(lastDay(next), 1))); }
-  if (period.b !== undefined) next.b = period.b;
   return startPlan(h, next, occOf, settings);
 }
 
@@ -290,7 +291,7 @@ export function shoppingList(h, today, occOf, settings) {
     if (start && d < start) { if (!x.am && !eaten(h.days[d], x.r)) before.push({ d, r: x.r }); continue; } // bought on the trip before
     const r = recipe(h.main, x.r);
     for (const [id, g] of r?.ing || []) total[id] = (total[id] || 0) + g;   // everything this trip was for, cooked or not
-    if (d < today || eaten(h.days[d], x.r)) continue;
+    if (d < today || eaten(h.days[d], x.r) || (x.am && h.days[d]?.noMorning)) continue;
     if (r?.own) own.push(...r.lines);
     for (const [id, g] of r?.ing || []) {
       need[id] = (need[id] || 0) + g;
@@ -301,7 +302,9 @@ export function shoppingList(h, today, occOf, settings) {
   const all = Object.entries(need).map(([id, g]) => ({ id, name: ING[id].name, jp: ING[id].jp, section: ING[id].section, total: total[id], text: amount(ING[id], g), yen: ING[id].yen * (ING[id].piece ? Math.max(1, Math.ceil(g / ING[id].piece - 0.05)) * ING[id].piece : g) / 100 }));
   const items = all.filter(i => i.section !== 'home');
   const freeze = Object.entries(bags).map(([id, b]) => ({ id, name: ING[id].name, bags: b }));
-  return { items, rice: dryRice(need.rice || 0).dry, before, freeze, chop: [...chop].map(id => ING[id].name), home: all.filter(i => i.section === 'home'), own, yen: Math.round(items.reduce((t, i) => t + i.yen, 0) / 100) * 100 };
+  // Breakfasts skipped before this shopping trip: some of that food is probably still there.
+  const skipped = start ? Object.entries(h.main.morning || {}).filter(([d, r]) => d < start && d >= addDays(start, -21) && h.days[d]?.noMorning && !eaten(h.days[d], r)).length : 0;
+  return { items, skipped, rice: dryRice(need.rice || 0).dry, before, freeze, chop: [...chop].map(id => ING[id].name), home: all.filter(i => i.section === 'home'), own, yen: Math.round(items.reduce((t, i) => t + i.yen, 0) / 100) * 100 };
 }
 
 // Meat and fish to move from the freezer to the fridge tonight, for tomorrow's dinner.

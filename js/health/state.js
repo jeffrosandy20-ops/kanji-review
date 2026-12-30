@@ -41,7 +41,7 @@ function cleanDay(d) {
   const out = {};
   for (const k of ['bed', 'asleep', 'up']) if (time(d[k])) out[k] = d[k];
   if ([1, 2, 3, 4, 5].includes(d.feel)) out.feel = d.feel;
-  for (const k of ['bike', 'noStaff']) if (d[k] === true) out[k] = true;
+  for (const k of ['bike', 'noStaff', 'noMorning']) if (d[k] === true) out[k] = true;
   const meals = (Array.isArray(d.meals) ? d.meals : []).filter(m => isObj(m) && ID.test(m.id ?? '') && str(m.n))
     .map(m => ({ id: m.id, n: str(m.n), kcal: num(m.kcal, 0, 9999), p: num(m.p, 0, 999) ?? 0, v: num(m.v, 0, 50) ?? 0, ...(ID.test(m.r ?? '') ? { r: m.r } : {}) }));
   if (meals.length) out.meals = meals;
@@ -64,7 +64,7 @@ export function cleanHealth(raw) {
   }
   for (const [k, v] of Object.entries(isObj(m.got) ? m.got : {})) if (v === true) main.got[k.slice(0, 300)] = true;
   const pd = m.period; // the dates of the current dinner plan
-  if (isObj(pd) && isDate(pd.from) && Number.isInteger(pd.days) && pd.days >= 1 && pd.days <= 35) main.period = { from: pd.from, days: pd.days, ...(pd.half === true ? { half: true } : {}), ...([0, 1, 2].includes(pd.b) ? { b: pd.b } : {}) };
+  if (isObj(pd) && isDate(pd.from) && Number.isInteger(pd.days) && pd.days >= 1 && pd.days <= 35) main.period = { from: pd.from, days: pd.days, ...(pd.half === true ? { half: true } : {}) };
   if (isObj(m.morning)) main.morning = Object.fromEntries(Object.entries(m.morning).filter(([d, x]) => isDate(d) && typeof x === 'string' && ID.test(x)).map(([d, x]) => [d, REPLACED[x] ?? x]));
   if (isObj(m.rooms)) main.rooms = Object.fromEntries(Object.entries(m.rooms).filter(([d, x]) => isDate(d) && num(x, 0, 60) !== null)); // cooking time each day had when it was planned
   if (Array.isArray(m.changed)) main.changed = m.changed.filter(d => typeof d === 'string' && isDate(d));
