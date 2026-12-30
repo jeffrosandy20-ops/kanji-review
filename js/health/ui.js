@@ -339,20 +339,20 @@ function shopScreen() {
   const empty = !l.items.length && !l.own.length;
   app.innerHTML = `${nav('shop')}<h1>Shopping list</h1>
     ${empty ? '<p class="muted">The list is made from your planned meals. Nothing is planned yet.</p><a class="btn primary block" href="#health/week">Plan my meals</a>' + useLink : `
-    <p class="muted">${pd ? `For your meals on <b>${span(pd)}</b>${today() > pd.from ? ', from today on' : ''}. ` : 'For your planned dinners. '}Tap what you have or have bought.</p>
+    <p class="muted">${pd ? `For your meals on <b>${span(pd)}</b>${today() > pd.from ? ', from today on' : ''}. ` : 'For your planned dinners. '}Tap what you have or have bought. Staples like rice and soy sauce come after the food.</p>
     ${l.skipped ? `<p class="small"><b>You skipped ${l.skipped} breakfast${l.skipped === 1 ? '' : 's'} before this.</b> Look for leftover bread, eggs and cans at home first.</p>` : ''}
     ${useLink}
     ${l.before.length ? `<p class="small">Not on this list: ${l.before.map(x => `<a href="#health/cook/${esc(x.r)}">${esc(recipe(h.main, x.r).name)}</a> (${dayLabel(x.d)})`).join(', ')}, because this list starts on ${dm(pd.from)}.</p>` : ''}
     ${Object.entries(SECTIONS).filter(([k]) => k !== 'home').map(([k, name]) => { const x = l.items.filter(i => i.section === k); return x.length ? `<section class="card"><h2>${name}</h2>${x.map(item).join('')}</section>` : ''; }).join('')}
     ${l.own.length ? `<section class="card"><h2>From my own recipes</h2>${[...new Set(l.own)].map(x => row(`own:${x}`, esc(x), '')).join('')}</section>` : ''}
+    ${l.home.length ? `<section class="card"><h2>${SECTIONS.home}</h2><p class="muted small">Tick what you have. Buy the ones left without a tick. The amount is what these meals use in total.</p>${l.home.map(i => row(i.id, `${i.name} <span class="muted jp">${i.jp}</span>`, i.text)).join('')}</section>` : ''}
     ${(l.freeze.length || l.chop.length) && today() <= addDays(pd.from, 2) ? `<section class="card"><h2>When you get home: freeze these</h2>
       <p class="muted small">One bag for each dinner, pressed flat. Do it the day you buy them.${l.items.some(i => i.id === 'bread') ? ' Freeze the bread too, and toast it from frozen.' : ''}</p>
       ${l.freeze.map(f => `<p><b>${f.name}</b><br>${f.bags.map(g => `${g} g`).join(' · ')}</p>`).join('')}
       ${l.chop.length ? `<p><b>${l.chop.join(', ')}</b><br>Cut, then freeze what you won't use in the first few days. Cook it from frozen.</p>` : ''}
       <p class="muted small">Meat for the first 2 days stays in the fridge. Check the dates on tofu and eggs.</p></section>` : ''}
     <p>About <b>${yen(l.yen)}</b> of food.${food ? ` Your food money is ${yen(food)} this month, about ${pd ? `${yen(Math.floor(food * pd.days / 3040) * 100)} for ${pd.days} days` : `${yen(Math.floor(food / 430) * 100)} a week`}.` : ''}</p>
-    <p class="muted small">Prices are guesses, and shops sell bigger packs, so you may pay more at the till.</p>
-    <section class="card"><h2>${SECTIONS.home}</h2>${l.rice ? `<p>You need about <b>${l.rice >= 1000 ? `${(Math.ceil(l.rice / 100) / 10).toFixed(1)} kg` : `${l.rice} g`}</b> of dry rice <span class="jp muted">米</span> for these meals.</p>` : ''}<p class="muted">${l.home.filter(i => i.id !== 'rice').map(i => `${i.name} <span class="jp">${i.jp}</span>`).join(', ')}</p></section>`}`;
+    <p class="muted small">This doesn't count staples. Prices are guesses, and shops sell bigger packs, so you may pay more at the till.</p>`}`;
   on('[data-got]', (e) => change(x => { const k = e.dataset.got, id = k.split('@')[0], g = x.main.got; if (!k.startsWith('own:')) for (const o of Object.keys(g)) if (o === id || o.startsWith(`${id}@`)) delete g[o]; if (e.checked) g[k] = true; else delete g[k]; }), 'change');
 }
 

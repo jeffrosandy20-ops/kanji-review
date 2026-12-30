@@ -187,6 +187,17 @@ test('leftover ingredients go into the first days of the next plan', () => {
   assert.deepEqual(backLink(['health', 'use']), ['#health/cook', 'Cook']); assert.deepEqual(backLink(['health', 'cook', 'gyudon', 'use']), ['#health/use', 'What I have']);
 });
 
+test('staples: every one the plan needs, with amounts, salt and pepper too', () => {
+  const h = emptyHealth(); h.main.plan = { [D]: { t: 'cook', r: 'oyakodon' }, '2030-03-05': { t: 'cook', r: 'garlic-butter-pork' } };
+  const home = shoppingList(h, D, none, settings).home, of = (id) => home.find(i => i.id === id);
+  assert.equal(home[0].id, 'rice'); assert.equal(of('rice').text, '90 g dry');
+  assert.equal(of('soy').text, 'about 40 g'); assert.ok(of('salt') && of('pepper'));
+  h.main.plan = { [D]: { t: 'cook', r: 'yakisoba' } };
+  const y = shoppingList(h, D, none, settings).home.map(i => i.id);
+  assert.ok(!y.includes('salt') && !y.includes('pepper')); // green pepper is a vegetable
+  h.main.plan = {}; assert.deepEqual(shoppingList(h, D, none, settings).home, []);
+});
+
 test('erasing a plan clears it from today on, and nothing plans itself again', () => {
   const h = planned('2030-03-01', 15, { half: true }); h.main.got = { 'pork@100': true }; h.main.own = [];
   h.main = erasePlan(h, '2030-03-09');

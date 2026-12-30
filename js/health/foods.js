@@ -69,7 +69,7 @@ const I = {
   worcester: ['Worcestershire sauce', 'ウスターソース', 117, 1, 0, 50, 'home'],
   kecap: ['Kecap manis', 'ケチャップマニス', 270, 4, 0, 150, 'home'],
 };
-export const SECTIONS = { veg: 'Vegetables & fruit', meat: 'Meat, fish & eggs', cold: 'Tofu, dairy & fridge', frozen: 'Frozen', dry: 'Noodles, bread & cans', home: 'Check you still have these at home' };
+export const SECTIONS = { veg: 'Vegetables & fruit', meat: 'Meat, fish & eggs', cold: 'Tofu, dairy & fridge', frozen: 'Frozen', dry: 'Noodles, bread & cans', home: 'Staples: do you still have these?' };
 export const ING = Object.fromEntries(Object.entries(I).map(([id, [name, jp, kcal, p, veg, yen, section, piece, pieceName]]) =>
   [id, { id, name, jp, kcal, p, veg: !!veg, yen, section, ...(piece ? { piece, pieceName } : {}) }]));
 

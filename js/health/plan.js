@@ -292,7 +292,7 @@ export function bought(got, id) {
 }
 
 export function shoppingList(h, today, occOf, settings) {
-  const need = {}, total = {}, own = [], before = [], bags = {}, chop = new Set(), start = h.main.period?.from;
+  const need = {}, total = {}, own = [], before = [], bags = {}, chop = new Set(), season = new Set(), start = h.main.period?.from;
   const meals = [...Object.entries(h.main.plan), ...Object.entries(h.main.morning || {}).map(([d, r]) => [d, { t: 'cook', r, am: true }])];
   for (const [d, x] of meals.sort((a, b) => a[0].localeCompare(b[0]))) {
     if (x.t !== 'cook' || (d < today && !(start && d >= start))) continue;
@@ -302,6 +302,9 @@ export function shoppingList(h, today, occOf, settings) {
     for (const [id, g] of r?.ing || []) total[id] = (total[id] || 0) + g;   // everything this trip was for, cooked or not
     if (d < today || eaten(h.days[d], x.r) || (x.am && h.days[d]?.noMorning)) continue;
     if (r?.own) own.push(...r.lines);
+    const steps = (r?.steps || []).join(' ');
+    if (/\bsalt\b/i.test(steps)) season.add('salt');
+    if (/(?<!green )\bpepper\b/i.test(steps)) season.add('pepper');
     for (const [id, g] of r?.ing || []) {
       need[id] = (need[id] || 0) + g;
       if (FREEZE.includes(id) && inPlan(h, d) >= 2) (bags[id] ??= []).push(g);
@@ -313,7 +316,13 @@ export function shoppingList(h, today, occOf, settings) {
   const freeze = Object.entries(bags).map(([id, b]) => ({ id, name: ING[id].name, bags: b }));
   // Breakfasts skipped before this shopping trip: some of that food is probably still there.
   const skipped = start ? Object.entries(h.main.morning || {}).filter(([d, r]) => d < start && d >= addDays(start, -21) && h.days[d]?.noMorning && !eaten(h.days[d], r)).length : 0;
-  return { items, skipped, rice: dryRice(need.rice || 0).dry, before, freeze, chop: [...chop].map(id => ING[id].name), home: all.filter(i => i.section === 'home'), own, yen: Math.round(items.reduce((t, i) => t + i.yen, 0) / 100) * 100 };
+  const dry = dryRice(need.rice || 0).dry;
+  const home = [
+    ...(dry ? [{ id: 'rice', name: 'Rice', jp: '米', text: dry >= 1000 ? `${(Math.ceil(dry / 100) / 10).toFixed(1)} kg dry` : `${dry} g dry` }] : []),
+    ...all.filter(i => i.section === 'home' && i.id !== 'rice').map(i => ({ ...i, text: `about ${i.text}` })).sort((a, b) => a.name.localeCompare(b.name)),
+    ...[['salt', 'Salt', '塩'], ['pepper', 'Pepper', 'こしょう']].filter(([id]) => season.has(id)).map(([id, name, jp]) => ({ id, name, jp, text: 'a little' })),
+  ];
+  return { items, skipped, rice: dry, before, freeze, chop: [...chop].map(id => ING[id].name), home, own, yen: Math.round(items.reduce((t, i) => t + i.yen, 0) / 100) * 100 };
 }
 
 // Meat and fish to move from the freezer to the fridge tonight, for tomorrow's dinner.
