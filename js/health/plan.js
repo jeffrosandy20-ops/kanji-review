@@ -117,6 +117,26 @@ export function planWeek(h, from, occOf, settings, left = null, days = 7) {
   return plan;
 }
 
+// Breakfasts (or snacks) for the same days. period.b: 1 or nothing = every day, 2 = every other day, 0 = none.
+const mornings = (h, day) => allRecipes(h.main).filter(r => r.kind === 'breakfast' && !h.main.hidden.includes(r.id) && keeps(r, day));
+export function planMornings(h, { from, days, b = 1 }, occOf, start = from) {
+  const out = {}, used = {};
+  if (b) for (let i = 0; i < days; i += b) {
+    const d = addDays(from, i), early = occOf(d).some(e => toMin(e.start) < 630);
+    if (d < start) continue;
+    const can = mornings(h, i), quick = can.filter(r => r.min <= 5), prev = out[addDays(d, -b)];
+    const ring = (early && quick.length ? quick : can).sort((x, y) => (used[x.id] ?? -1) - (used[y.id] ?? -1) || hash(from + x.id) - hash(from + y.id));
+    const r = ring.find(x => x.id !== prev) || ring[0];
+    if (r) { out[d] = r.id; used[r.id] = i; }
+  }
+  return out;
+}
+export const addMornings = (h, today, occOf) => ({ ...h.main, morning: { ...h.main.morning, ...planMornings(h, { ...h.main.period, b: 1 }, occOf, today) }, period: { ...h.main.period, b: 1 } });
+export function swapMorning(h, d) {
+  const ring = mornings(h, inPlan(h, d)), at = ring.findIndex(r => r.id === h.main.morning?.[d]);
+  return ring.length ? { ...h.main.morning, [d]: ring[(at + 1) % ring.length].id } : h.main.morning;
+}
+
 // Shopping happens around the 1st and the middle of the month, so those are the ready-made choices.
 const halfEnd = (d) => (Number(d.slice(8)) <= 15 ? `${d.slice(0, 8)}15` : addDays(`${addDays(`${d.slice(0, 8)}28`, 4).slice(0, 8)}01`, -1));
 const half = (from, end = halfEnd(from)) => ({ from, days: dayNo(from, end) + 1, half: true });
@@ -145,12 +165,13 @@ export function startPlan(h, period, occOf, settings) {
   const plan = planWeek(h, period.from, occOf, settings, leftBefore(h, period.from), period.days);
   const near = (d) => d < period.from && d >= addDays(period.from, -21);
   const rooms = Object.fromEntries([...Object.entries(h.main.rooms || {}).filter(([d]) => near(d)), ...Object.keys(plan).map(d => [d, dinnerRoom(occOf(d), settings).min])]);
-  return { ...h.main, plan: { ...past, ...plan }, period, rooms, changed: [], spare: [], got: {} };
+  const morning = { ...Object.fromEntries(Object.entries(h.main.morning || {}).filter(([d]) => d < period.from)), ...planMornings(h, period, occOf) };
+  return { ...h.main, plan: { ...past, ...plan }, morning, period, rooms, changed: [], spare: [], got: {} };
 }
 
 export function erasePlan(h, today) {
   const { period, rooms, changed, spare, ...main } = h.main;
-  return { ...main, plan: Object.fromEntries(Object.entries(main.plan).filter(([d]) => d < today)), got: {} };
+  return { ...main, plan: Object.fromEntries(Object.entries(main.plan).filter(([d]) => d < today)), morning: Object.fromEntries(Object.entries(main.morning || {}).filter(([d]) => d < today)), got: {} };
 }
 
 // Shifts and classes changed after planning: only the days whose cooking time changed are looked at again.
@@ -195,6 +216,7 @@ export function renewPlan(h, today, occOf, settings) {
   const from = today > end ? today : addDays(end, 1);
   let next = { from, days: period.days };
   if (period.half) { next = half(from); if (next.days < 5) next = half(from, halfEnd(addDays(lastDay(next), 1))); }
+  if (period.b !== undefined) next.b = period.b;
   return startPlan(h, next, occOf, settings);
 }
 
@@ -261,10 +283,11 @@ export function bought(got, id) {
 
 export function shoppingList(h, today, occOf, settings) {
   const need = {}, total = {}, own = [], before = [], bags = {}, chop = new Set(), start = h.main.period?.from;
-  for (const [d, x] of Object.entries(h.main.plan).sort()) {
+  const meals = [...Object.entries(h.main.plan), ...Object.entries(h.main.morning || {}).map(([d, r]) => [d, { t: 'cook', r, am: true }])];
+  for (const [d, x] of meals.sort((a, b) => a[0].localeCompare(b[0]))) {
     if (x.t !== 'cook' || (d < today && !(start && d >= start))) continue;
-    if (occOf && dinnerRoom(occOf(d), settings).staff) continue; // a shift was added later: you eat at work
-    if (start && d < start) { if (!eaten(h.days[d], x.r)) before.push({ d, r: x.r }); continue; } // bought on the trip before
+    if (!x.am && occOf && dinnerRoom(occOf(d), settings).staff) continue; // a shift was added later: you eat at work
+    if (start && d < start) { if (!x.am && !eaten(h.days[d], x.r)) before.push({ d, r: x.r }); continue; } // bought on the trip before
     const r = recipe(h.main, x.r);
     for (const [id, g] of r?.ing || []) total[id] = (total[id] || 0) + g;   // everything this trip was for, cooked or not
     if (d < today || eaten(h.days[d], x.r)) continue;

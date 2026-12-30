@@ -78,7 +78,7 @@ const TBSP = { soy: 18, mirin: 18, miso: 18, honey: 21, kecap: 20, worcester: 18
 for (const [id, g] of Object.entries(TBSP)) ING[id].tbsp = g;
 
 // One big shopping trip: how many days things last in the fridge (not listed = longer than a plan).
-export const KEEP = { sprouts: 2, cucumber: 5, tomato: 7, milk: 7, tofu: 8, piman: 9, yakisoba: 9, napa: 12, daikon: 14, cabbage: 21, egg: 21 };
+export const KEEP = { sprouts: 2, banana: 5, cucumber: 5, tomato: 7, milk: 7, tofu: 8, piman: 9, yakisoba: 9, napa: 12, daikon: 14, cabbage: 21, egg: 21 };
 export const FREEZE = ['thigh', 'breast', 'chickenmince', 'pork', 'porkmince', 'beef', 'loin', 'salmon', 'saba'];
 export const CHOP = { komatsuna: 4, shimeji: 6, negi: 8 }; // freeze these when they are used after this many days
 
@@ -107,6 +107,12 @@ const R = [
     ['Fry the eggs in the oil until set, then take them out.', 'Toast the bread in the same pan, both sides.', 'Fill with egg, cheese and sliced tomato.'], 'You can eat it on the way.'],
   ['miso-tofu-egg', 'Rice with egg & tofu miso soup', 'breakfast', 10, 1, 'egg', [['rice', 150], ['tofu', 150], ['egg', 50], ['komatsuna', 70], ['miso', 15], ['dashi', 2]],
     ['Boil 250 ml water with the dashi powder.', 'Add chopped greens and tofu cubes, cook 2 minutes.', 'Drop in the egg, lid on, 3 minutes.', 'Turn off the heat and stir in the miso. Eat with rice.'], ''],
+  ['bacon-egg-toast', 'Bacon, egg & cheese toast', 'breakfast', 10, 1, 'egg', [['bread', 120], ['bacon', 34], ['egg', 50], ['cheese', 18], ['spinach', 50]],
+    ['Toast the bread. It can go in frozen.', 'Fry the bacon and frozen spinach until the water is gone.', 'Crack in the egg, lid on, 3 minutes.', 'Put it all on the toast with the cheese.'], 'Freeze the bread and it keeps for weeks.'],
+  ['cabbage-egg-toast', 'Cabbage & egg toast', 'breakfast', 10, 1, 'egg', [['bread', 120], ['egg', 100], ['cabbage', 70], ['ketchup', 10], ['mayo', 8], ['oil', 4]],
+    ['Cut the cabbage into thin strips and mix it with the eggs.', 'Fry it in the oil as one flat piece, 3 minutes on each side, until set.', 'Toast the bread, frozen is fine.', 'Put the egg between the bread with ketchup and mayonnaise.'], 'Easy to eat with one hand.'],
+  ['egg-rice-soup', 'Egg & rice soup (zosui)', 'breakfast', 5, 1, 'egg', [['rice', 180], ['egg', 100], ['spinach', 50], ['dashi', 2], ['soy', 6]],
+    ['Boil 250 ml water with the dashi and frozen spinach.', 'Add the rice and soy sauce, 2 minutes.', 'Pour in the beaten eggs, lid on, 1 minute until set.'], 'Light and warm. Good when you are not very hungry.'],
   ['nasi-goreng', 'Nasi goreng with egg', 'main', 15, 1, 'egg', [['rice', 200], ['egg', 100], ['breast', 60], ['komatsuna', 80], ['negi', 20], ['cucumber', 50], ['soy', 12], ['sugar', 5], ['garlic', 5], ['oil', 8]],
     ['Fry one egg and take it out.', 'Fry garlic and small pieces of chicken until cooked through.', 'Add the other egg and scramble, then add rice and chopped greens on high heat.', 'Add soy sauce and sugar (or kecap manis if you have it). Top with the fried egg and cucumber.'], 'Best with leftover cold rice.'],
   ['mapo-tofu', 'Mild mapo tofu', 'main', 20, 1, 'pork', [['rice', 180], ['tofu', 200], ['porkmince', 80], ['negi', 40], ['miso', 12], ['soy', 6], ['sugar', 3], ['garlic', 5], ['ginger', 5], ['starch', 5], ['sesame', 4]],

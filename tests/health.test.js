@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ING, RECIPES, FOODS, SECTIONS, nutrition } from '../js/health/foods.js';
 import { cleanHealth, emptyHealth, healthDocs, healthFromDocs } from '../js/health/state.js';
-import { measure, dryRice, spoon, bedDate, eatDate, sleepMin, fellAsleep, wakePlan, tonight, needs, staffMeals, dayTotals, dinnerRoom, planWeek, swapDinner, dinnerOn, shoppingList, weekLook, amount, renewPlan, startPlan, erasePlan, fitPlan, bought, periods, thaw, healthSteps, KEEP } from '../js/health/plan.js';
+import { measure, dryRice, spoon, bedDate, eatDate, sleepMin, fellAsleep, wakePlan, tonight, needs, staffMeals, dayTotals, dinnerRoom, planWeek, swapDinner, dinnerOn, shoppingList, weekLook, amount, renewPlan, startPlan, planMornings, addMornings, swapMorning, erasePlan, fitPlan, bought, periods, thaw, healthSteps, KEEP } from '../js/health/plan.js';
 import { nextSteps, backLink } from '../js/next.js';
 import { withDefaults, withMoneyDefaults } from '../js/data.js';
 import { emptyJp } from '../js/jp/progress.js';
@@ -124,6 +124,38 @@ test('the plan renews itself from two days before it ends, for the next dates', 
   assert.deepEqual(renewPlan(h, '2030-04-03', none, settings).period, { from: '2030-04-03', days: 13, half: true }); // after a break: to the middle
   assert.deepEqual(renewPlan(h, '2030-04-13', none, settings).period, { from: '2030-04-13', days: 18, half: true }); // too close: through to the end
   assert.deepEqual(renewPlan(planned('2030-03-01', 14), '2030-03-13', none, settings).period, { from: '2030-03-15', days: 14 });
+});
+
+test('breakfasts: planned for the same days, never spoiled, quick when the day starts early', () => {
+  const by = Object.fromEntries(RECIPES.map(r => [r.id, r])), h = emptyHealth();
+  assert.ok(RECIPES.filter(r => r.kind === 'breakfast' && r.ing.every(([id]) => (KEEP[id] ?? 99) >= 20)).length >= 5);
+  const m = planMornings(h, { from: D, days: 21 }, none), list = Object.entries(m).sort();
+  assert.equal(list.length, 21);
+  list.forEach(([d, id], i) => { assert.equal(by[id].kind, 'breakfast'); for (const [x] of by[id].ing) assert.ok((KEEP[x] ?? 99) >= i, `${id} ${x} ${i}`); if (i) assert.notEqual(id, list[i - 1][1]); });
+  for (const id of Object.values(planMornings(h, { from: D, days: 14 }, () => [ev({ start: '09:00' })]))) assert.ok(by[id].min <= 5, id);
+  assert.equal(Object.keys(planMornings(h, { from: D, days: 14, b: 2 }, none)).length, 7);
+  assert.deepEqual(planMornings(h, { from: D, days: 14, b: 0 }, none), {});
+  h.main.hidden = ['banana-oats']; assert.ok(!Object.values(planMornings(h, { from: D, days: 14 }, none)).includes('banana-oats'));
+});
+
+test('breakfasts: on the shopping list, kept on staff-meal days, erased and renewed with the plan', () => {
+  const h = emptyHealth(); h.main.period = { from: D, days: 3 }; h.main.plan = { [D]: { t: 'staff' } }; h.main.morning = { [D]: 'egg-bacon-bowl' };
+  const work = () => [ev({ type: 'work', start: '17:00', end: '22:00' })];
+  assert.equal(shoppingList(h, D, work, settings).items.find(i => i.id === 'bacon').text, '2 slices');
+  h.days[D] = { meals: [{ id: 'a', n: 'x', kcal: 1, p: 1, v: 0, r: 'egg-bacon-bowl' }] }; // eaten as a snack counts too
+  assert.equal(shoppingList(h, D, work, settings).items.length, 0);
+  const p = planned('2030-03-01', 15, { half: true, b: 2 });
+  assert.equal(Object.keys(p.main.morning).length, 8);
+  const r = renewPlan(p, '2030-03-13', none, settings);
+  assert.equal(r.period.b, 2); assert.equal(Object.keys(r.morning).length, 16);
+  assert.deepEqual(cleanHealth(p).main.morning, p.main.morning); assert.deepEqual(cleanHealth(p).main.period, p.main.period);
+  assert.deepEqual(Object.keys(erasePlan(p, '2030-03-05').morning), ['2030-03-01', '2030-03-03']);
+  // a plan made before breakfasts existed: add them, dinners untouched
+  const old = planned(D, 14); delete old.main.morning;
+  const a = addMornings(old, '2030-03-06', none);
+  assert.equal(Object.keys(a.morning).sort()[0], '2030-03-06'); assert.equal(Object.keys(a.morning).length, 12); assert.deepEqual(a.plan, old.main.plan);
+  const s = swapMorning({ ...old, main: a }, '2030-03-16'), was = a.morning['2030-03-16'];
+  assert.notEqual(s['2030-03-16'], was); for (const [x] of RECIPES.find(q => q.id === s['2030-03-16']).ing) assert.ok((KEEP[x] ?? 99) >= 12);
 });
 
 test('erasing a plan clears it from today on, and nothing plans itself again', () => {
