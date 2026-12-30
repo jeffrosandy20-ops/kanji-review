@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ING, RECIPES, FOODS, SECTIONS, nutrition } from '../js/health/foods.js';
 import { cleanHealth, emptyHealth, healthDocs, healthFromDocs } from '../js/health/state.js';
-import { measure, dryRice, spoon, bedDate, eatDate, sleepMin, fellAsleep, wakePlan, tonight, needs, staffMeals, dayTotals, dinnerRoom, planWeek, swapDinner, dinnerOn, shoppingList, weekLook, amount, renewPlan, startPlan, planMornings, addMornings, swapMorning, erasePlan, fitPlan, bought, periods, thaw, healthSteps, KEEP } from '../js/health/plan.js';
+import { measure, dryRice, spoon, bedDate, eatDate, sleepMin, fellAsleep, wakePlan, tonight, needs, staffMeals, dayTotals, dinnerRoom, planWeek, swapDinner, dinnerOn, shoppingList, weekLook, amount, renewPlan, startPlan, useUp, lastTrip, planMornings, addMornings, swapMorning, erasePlan, fitPlan, bought, periods, thaw, healthSteps, KEEP } from '../js/health/plan.js';
 import { nextSteps, backLink } from '../js/next.js';
 import { withDefaults, withMoneyDefaults } from '../js/data.js';
 import { emptyJp } from '../js/jp/progress.js';
@@ -167,6 +167,30 @@ test('no breakfast today: off the list, still fine as a snack, and counted befor
   h.days['2030-03-01'] = { noMorning: true }; h.main.morning['2030-03-01'] = 'banana-oats';
   h.days['2030-03-02'] = { noMorning: true, meals: [{ id: 'a', n: 'x', kcal: 1, p: 1, v: 0, r: 'egg-rice-soup' }] }; h.main.morning['2030-03-02'] = 'egg-rice-soup'; // had it as a snack
   assert.equal(shoppingList(h, D, none, settings).skipped, 1);
+});
+
+test('leftover ingredients: what you can cook now, then what needs one or two more things', () => {
+  const h = emptyHealth(), have = (...ids) => { h.main.have = { d: D, ids }; return useUp(h, D); };
+  assert.deepEqual(have(), { now: [], almost: [] });
+  let u = have('beef', 'onion');
+  assert.equal(u.now[0].r.id, 'gyudon'); assert.deepEqual(u.now[0].use.map(x => x[0]).sort(), ['beef', 'onion']); // seasonings and rice are not counted
+  for (const x of u.almost) assert.ok(x.miss.length >= 1 && x.miss.length <= 2 && x.use.length >= 1);
+  h.main.hidden = ['gyudon']; assert.ok(!useUp(h, D).now.some(x => x.r.id === 'gyudon')); h.main.hidden = [];
+  assert.ok(have('egg', 'spinach').now.some(x => x.r.id === 'egg-rice-soup')); // breakfasts too
+  assert.deepEqual(useUp(h, '2030-03-12'), { now: [], almost: [] }); // too old: that food is gone
+  assert.deepEqual(cleanHealth(h).main.have, h.main.have); assert.equal(cleanHealth({ main: { have: { d: 'x', ids: ['egg'] } } }).main.have, undefined);
+});
+
+test('leftover ingredients go into the first days of the next plan', () => {
+  const h = planned('2030-03-01', 15, { half: true }), next = { from: '2030-03-16', days: 16, half: true };
+  h.main.have = { d: '2030-03-15', ids: ['beef', 'onion'] };
+  const m = startPlan(h, next, none, settings), first = Object.entries(m.plan).filter(([d]) => d >= '2030-03-16' && d < '2030-03-20').map(([, x]) => RECIPES.find(r => r.id === x.r));
+  assert.ok(first.some(r => r.ing.some(([i]) => i === 'beef')));
+  assert.equal(shoppingList({ ...h, main: m }, '2030-03-15', none, settings).items.find(i => i.id === 'beef').left, true);
+  h.main.have.ids = ['banana']; assert.ok(Object.entries(startPlan(h, next, none, settings).morning).some(([d, r]) => d >= '2030-03-16' && d < '2030-03-20' && r === 'banana-oats')); h.main.have.ids = ['beef', 'onion'];
+  h.main.have.d = '2030-02-20'; assert.deepEqual(startPlan(h, next, none, settings).plan, startPlan({ ...h, main: { ...h.main, have: undefined } }, next, none, settings).plan); // old notes are ignored
+  assert.ok(lastTrip(h, '2030-03-15').includes('egg')); assert.ok(!lastTrip(h, '2030-03-15').includes('soy'));
+  assert.deepEqual(backLink(['health', 'use']), ['#health/cook', 'Cook']); assert.deepEqual(backLink(['health', 'cook', 'gyudon', 'use']), ['#health/use', 'What I have']);
 });
 
 test('erasing a plan clears it from today on, and nothing plans itself again', () => {

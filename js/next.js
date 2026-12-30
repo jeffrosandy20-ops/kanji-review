@@ -38,11 +38,12 @@ export function nextSteps({ today, events, settings, money, jp, health, now = 72
 }
 
 // One step up from any screen: [link, label].
-export function backLink([tool, screen, arg]) {
+export function backLink([tool, screen, arg, from]) {
   if (tool === 'jp' && screen === 'study') return ['#jp/today', 'Today'];
   if (tool === 'jp' && screen === 'grammar' && arg) return ['#jp/grammar', 'Grammar'];
   if (tool === 'jp' && screen) return ['#jp', 'Japanese'];
-  if (tool === 'health' && ((screen === 'cook' && arg) || screen === 'new')) return ['#health/cook', 'Cook'];
+  if (tool === 'health' && screen === 'cook' && arg && from === 'use') return ['#health/use', 'What I have'];
+  if (tool === 'health' && ((screen === 'cook' && arg) || screen === 'new' || screen === 'use')) return ['#health/cook', 'Cook'];
   if (tool === 'health' && screen) return ['#health', 'Health'];
   if (tool === 'kanji') return screen && screen !== 'home' ? ['#kanji', 'My chapters'] : ['#jp/vocab', 'Kanji & Vocab'];
   return ['#hub', 'Menu'];

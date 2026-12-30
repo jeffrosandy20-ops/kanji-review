@@ -66,6 +66,7 @@ export function cleanHealth(raw) {
   const pd = m.period; // the dates of the current dinner plan
   if (isObj(pd) && isDate(pd.from) && Number.isInteger(pd.days) && pd.days >= 1 && pd.days <= 35) main.period = { from: pd.from, days: pd.days, ...(pd.half === true ? { half: true } : {}) };
   if (isObj(m.morning)) main.morning = Object.fromEntries(Object.entries(m.morning).filter(([d, x]) => isDate(d) && typeof x === 'string' && ID.test(x)).map(([d, x]) => [d, REPLACED[x] ?? x]));
+  if (isObj(m.have) && isDate(m.have.d) && Array.isArray(m.have.ids)) main.have = { d: m.have.d, ids: m.have.ids.filter(x => typeof x === 'string' && ID.test(x)) }; // food left at home
   if (isObj(m.rooms)) main.rooms = Object.fromEntries(Object.entries(m.rooms).filter(([d, x]) => isDate(d) && num(x, 0, 60) !== null)); // cooking time each day had when it was planned
   if (Array.isArray(m.changed)) main.changed = m.changed.filter(d => typeof d === 'string' && isDate(d));
   if (Array.isArray(m.spare)) main.spare = m.spare.filter(x => typeof x === 'string' && ID.test(x)).slice(0, 30);

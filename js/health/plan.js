@@ -92,11 +92,28 @@ const dayNo = (from, d) => Math.round((Date.parse(d) - Date.parse(from)) / 864e5
 const keeps = (r, day) => r.ing.every(([id]) => (KEEP[id] ?? 99) >= day);
 const inPlan = (h, d) => (h.main.period && d >= h.main.period.from ? dayNo(h.main.period.from, d) : 0);
 
+// ---------- food left at home ----------
+const fresh = (r) => r.ing.filter(([id]) => ING[id].section !== 'home'); // seasonings and rice are always there
+const haveIds = (h, day) => (h.main.have && Math.abs(dayNo(h.main.have.d, day)) <= 5 ? h.main.have.ids : []);
+export function useUp(h, today) {
+  const have = new Set(haveIds(h, today));
+  const list = have.size ? allRecipes(h.main).filter(r => !h.main.hidden.includes(r.id)).map(r => ({ r, use: fresh(r).filter(([id]) => have.has(id)), miss: fresh(r).filter(([id]) => !have.has(id)) }))
+    .filter(x => x.use.length).sort((a, b) => a.miss.length - b.miss.length || b.use.length - a.use.length || a.r.min - b.r.min) : [];
+  return { now: list.filter(x => !x.miss.length), almost: list.filter(x => x.miss.length === 1 || x.miss.length === 2) };
+}
+// Everything the last shopping trip was for: the likeliest things to have left.
+export function lastTrip(h, today) {
+  const p = h.main.period, end = p && p.from > today ? addDays(p.from, -1) : addDays(today, 2);
+  const ids = [...Object.entries(h.main.plan).map(([d, x]) => [d, x.r]), ...Object.entries(h.main.morning || {})].filter(([d]) => d >= addDays(today, -21) && d <= end)
+    .flatMap(([, id]) => { const r = recipe(h.main, id); return r ? fresh(r).map(([i]) => i) : []; });
+  return [...new Set(ids)];
+}
+
 export function planWeek(h, from, occOf, settings, left = null, days = 7) {
   const last = {};
   for (const [d, x] of Object.entries(h.days)) for (const m of x?.meals || []) if (m.r && !(last[m.r] > d)) last[m.r] = d;
   const order = dinners(h.main).sort((a, b) => (last[a.id] || '').localeCompare(last[b.id] || '') || hash(from + a.id) - hash(from + b.id));
-  const plan = {}, used = {}, batchDays = [];
+  const plan = {}, used = {}, batchDays = [], have = new Set(haveIds(h, from));
   let prev = null;
   for (let i = 0; i < days; i++) {
     const d = addDays(from, i), room = dinnerRoom(occOf(d), settings);
@@ -108,10 +125,14 @@ export function planWeek(h, from, occOf, settings, left = null, days = 7) {
       const pool = room.batch && more && fits.some(r => r.kind === 'batch') ? fits.filter(r => r.kind === 'batch') : fits.filter(r => r.kind !== 'batch' || (r.mine && more)); // quick two-meal dinners fit busy days too
       return pool.find(x => !x.main || x.main !== prev) || pool[0];
     };
+    // First days: whatever uses up the most food that is already at home.
+    const score = (r) => { const f = fresh(r), n = f.filter(([id]) => have.has(id)).length; return n && 2 * n - (f.length - n); };
+    const useFirst = i < 4 && have.size ? can.filter(r => !(r.id in used) && (r.kind !== 'batch' || more) && fresh(r).some(([id]) => have.has(id))).sort((a, b) => score(b) - score(a))[0] : null;
     // Something new if possible, otherwise the one cooked longest ago.
-    const r = pick(can.filter(r => !(r.id in used))) || can.filter(r => r.id in used && r.kind !== 'batch').sort((a, b) => used[a.id] - used[b.id])[0];
+    const r = useFirst || pick(can.filter(r => !(r.id in used))) || can.filter(r => r.id in used && r.kind !== 'batch').sort((a, b) => used[a.id] - used[b.id])[0];
     if (!r) { plan[d] = { t: 'none' }; continue; }
     plan[d] = { t: 'cook', r: r.id }; used[r.id] = i; prev = r.main;
+    for (const [id] of r.ing) have.delete(id);
     if (r.kind === 'batch') { batchDays.push(i); left = { r: r.id, n: r.serves - 1, until: addDays(d, 2), fresh: true }; }
   }
   return plan;
@@ -121,15 +142,16 @@ export function planWeek(h, from, occOf, settings, left = null, days = 7) {
 const mornings = (h, day) => allRecipes(h.main).filter(r => r.kind === 'breakfast' && !h.main.hidden.includes(r.id) && keeps(r, day));
 const eggy = (r) => !!r?.ing.some(([id]) => id === 'egg');
 export function planMornings(h, { from, days }, occOf, start = from) {
-  const out = {}, used = {};
+  const out = {}, used = {}, have = new Set(haveIds(h, from)), n = (r) => fresh(r).filter(([id]) => have.has(id)).length;
   let prev = null;
   for (let i = 0; i < days; i++) {
     const d = addDays(from, i), early = occOf(d).some(e => toMin(e.start) < 630);
     if (d < start) continue;
     const can = mornings(h, i), quick = can.filter(r => r.min <= 5);
     const ring = (early && quick.length ? quick : can).sort((x, y) => (used[x.id] ?? -1) - (used[y.id] ?? -1) || hash(from + x.id) - hash(from + y.id));
-    const r = ring.find(x => x.id !== prev?.id && !(eggy(x) && eggy(prev))) || ring.find(x => x.id !== prev?.id) || ring[0];
-    if (r) { out[d] = r.id; used[r.id] = i; prev = r; }
+    const ok = ring.filter(x => x.id !== prev?.id && !(eggy(x) && eggy(prev)));
+    const r = (i < 4 && ok.filter(n).sort((x, y) => n(y) - n(x))[0]) || ok[0] || ring.find(x => x.id !== prev?.id) || ring[0];
+    if (r) { out[d] = r.id; used[r.id] = i; prev = r; for (const [id] of r.ing) have.delete(id); }
   }
   return out;
 }
@@ -299,7 +321,7 @@ export function shoppingList(h, today, occOf, settings) {
       if (inPlan(h, d) > CHOP[id]) chop.add(id);
     }
   }
-  const all = Object.entries(need).map(([id, g]) => ({ id, name: ING[id].name, jp: ING[id].jp, section: ING[id].section, total: total[id], text: amount(ING[id], g), yen: ING[id].yen * (ING[id].piece ? Math.max(1, Math.ceil(g / ING[id].piece - 0.05)) * ING[id].piece : g) / 100 }));
+  const all = Object.entries(need).map(([id, g]) => ({ id, name: ING[id].name, jp: ING[id].jp, section: ING[id].section, total: total[id], ...(start && haveIds(h, start).includes(id) ? { left: true } : {}), text: amount(ING[id], g), yen: ING[id].yen * (ING[id].piece ? Math.max(1, Math.ceil(g / ING[id].piece - 0.05)) * ING[id].piece : g) / 100 }));
   const items = all.filter(i => i.section !== 'home');
   const freeze = Object.entries(bags).map(([id, b]) => ({ id, name: ING[id].name, bags: b }));
   // Breakfasts skipped before this shopping trip: some of that food is probably still there.

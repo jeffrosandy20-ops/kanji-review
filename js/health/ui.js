@@ -1,10 +1,11 @@
 // Health tool UI. Screens:
 //  #health            Today: sleep, dinner, food, biking      #health/add       log something you ate
 //  #health/cook[/id]  recipes, one recipe                     #health/new[/id]  your own recipe
+//  #health/use         what can I cook with the food I have left
 //  #health/shop       shopping list                           #health/week      dinners + how the week went
 //  #health/settings   your details and wake-up time
 import { FOODS, ING, SECTIONS, SIZES } from './foods.js';
-import { clock, hours, bedDate, tonightDate, eatDate, sleepMin, fellAsleep, GOOD_NIGHTS, LATE_OK, tonight, needs, staffMeals, dayTotals, allRecipes, recipe, dinnerRoom, startPlan, addMornings, swapMorning, erasePlan, bought, amount, periods, lastDay, thaw, swapDinner, setDinner, dinnerOn, eaten, shoppingList, weekLook, sleepFeel, measure, dryRice } from './plan.js';
+import { clock, hours, bedDate, tonightDate, eatDate, sleepMin, fellAsleep, GOOD_NIGHTS, LATE_OK, tonight, needs, staffMeals, dayTotals, allRecipes, recipe, dinnerRoom, startPlan, useUp, lastTrip, addMornings, swapMorning, erasePlan, bought, amount, periods, lastDay, thaw, swapDinner, setDinner, dinnerOn, eaten, shoppingList, weekLook, sleepFeel, measure, dryRice } from './plan.js';
 import { expandEvents, parseTime, newId } from '../events.js';
 import { addDays, parseDate, toMin } from '../pay.js';
 import { planChain } from '../money.js';
@@ -46,7 +47,7 @@ function render() {
   const open = [...app.querySelectorAll('details[open][id]')].map(e => e.id);
   const [screen, arg] = route;
   if (!state().main.started && screen !== 'settings') welcome();
-  else ({ add: addScreen, cook: () => (arg ? recipeScreen(arg) : cookScreen()), new: () => ownScreen(arg), shop: shopScreen, week: weekScreen, settings: settingsScreen }[screen] || todayScreen)();
+  else ({ add: addScreen, cook: () => (arg ? recipeScreen(arg) : cookScreen()), new: () => ownScreen(arg), use: useScreen, shop: shopScreen, week: weekScreen, settings: settingsScreen }[screen] || todayScreen)();
   for (const id of open) document.getElementById(id)?.setAttribute('open', '');
 }
 
@@ -235,10 +236,31 @@ function addScreen() {
 
 // ---------- recipes ----------
 const FILTERS = { all: ['All', () => true], quick: ['10 min', r => r.min <= 10], breakfast: ['Breakfast', r => r.kind === 'breakfast'], batch: ['Cook once, eat 2-4 times', r => r.kind === 'batch'], own: ['From my notes', r => r.own || r.mine] };
+// Food left at home: tap it, see what it makes.
+function useScreen() {
+  const h = state(), t = today(), old = !h.main.have || Math.abs(Date.parse(t) - Date.parse(h.main.have.d)) > 5 * 864e5, ids = old ? [] : h.main.have.ids, u = useUp(h, t);
+  const trip = lastTrip(h, t), others = Object.values(ING).filter(i => i.section !== 'home' && !trip.includes(i.id)).map(i => i.id);
+  const chips = (l) => `<div class="chips">${l.map(id => `<button type="button" data-have="${id}" aria-pressed="${ids.includes(id)}" class="${ids.includes(id) ? 'primary' : ''}">${ING[id].name}</button>`).join('')}</div>`;
+  const list = (l) => l.map(([id, g]) => { const x = ING[id], n = x.name.toLowerCase(), a = amount(x, g); return x.pieceName && n.includes(x.pieceName) ? a : `${n} ${a}`; }).join(', ');
+  const card = ({ r, use, miss }) => `<a class="card chapter" href="#health/cook/${esc(r.id)}/use"><div class="grow"><div class="name">${esc(r.name)}</div><div class="muted small">${r.min} min${r.serves > 1 ? ` · ${r.serves} meals` : ''} · uses ${list(use)}</div>${miss.length ? `<div class="small"><b>Buy:</b> ${list(miss)}</div>` : ''}</div><span class="muted">›</span></a>`;
+  const pd = h.main.period, soon = pd && pd.from >= t && ids.length && !Object.keys(h.main.got).length;
+  app.innerHTML = `${nav('cook')}<h1>What do you have left?</h1>
+    <p class="muted">Tap everything you still have. No need to add rice or seasonings.</p>
+    ${trip.length ? `${chips(trip)}<details id="d-else"><summary>Something else</summary>${chips(others)}</details>` : chips(others)}
+    ${ids.length ? `<h2>You can cook this now</h2>${u.now.slice(0, 8).map(card).join('') || '<p class="muted">Nothing with only these. Look below.</p>'}
+      ${u.almost.length ? `<h2>Buy only 1 or 2 things</h2>${u.almost.slice(0, 6).map(card).join('')}` : ''}
+      <p class="muted small">Amounts are for the whole recipe. Have a bit less? Just make a smaller one. Check the dates, and throw away anything that looks or smells wrong.</p>
+      ${soon ? `<section class="card"><h2>Next plan: ${span(pd)}</h2><p>Use this food in the first days, so nothing is left over.</p><button type="button" id="usefirst" class="block">Plan it in first</button></section>` : ''}
+      <button type="button" id="nohave" class="block">Clear</button>` : ''}`;
+  on('[data-have]', (e) => change(x => { const id = e.dataset.have; x.main.have = { d: t, ids: ids.includes(id) ? ids.filter(i => i !== id) : [...ids, id] }; }));
+  on('#nohave', () => change(x => { delete x.main.have; }));
+  on('#usefirst', () => { if (!confirm(`Make the plan for ${span(pd)} again, using this food first?`)) return; change(x => { x.main = startPlan(x, pd, occ, settings()); }); toast('Planned in first'); location.hash = '#health/week'; });
+}
 function cookScreen() {
   const h = state(), all = allRecipes(h.main), shown = all.filter(r => !h.main.hidden.includes(r.id) && FILTERS[filter][1](r)).sort((a, b) => a.min - b.min);
   const hidden = all.filter(r => h.main.hidden.includes(r.id));
   app.innerHTML = `${nav('cook')}
+    <a class="btn block" href="#health/use" style="margin-bottom:12px">What can I cook with what I have left?</a>
     <div class="chips">${Object.entries(FILTERS).map(([k, [l]]) => `<button type="button" data-f="${k}" class="${filter === k ? 'primary' : ''}">${l}</button>`).join('')}</div>
     ${shown.map(r => `<a class="card chapter" href="#health/cook/${esc(r.id)}"><div class="grow"><div class="name">${esc(r.name)}</div><div class="muted">${r.min} min · ${kcal(r.kcal)}${r.own ? '' : ` · ${veg(r.v)}`}${r.serves > 1 ? ` · ${r.serves} meals` : ''}</div></div><span class="muted">›</span></a>`).join('') || '<p class="muted">Nothing here yet.</p>'}
     <a class="btn block" href="#health/new">Add my own recipe</a>
@@ -312,12 +334,13 @@ function shopScreen() {
   const h = state(), l = shoppingList(h, today(), occ, settings()), got = h.main.got, food = foodMoney(), pd = h.main.period;
   const row = (key, text, sub, done = got[key]) => `<label class="check buy ${done ? 'gotit' : ''}"><input type="checkbox" data-got="${esc(key)}" ${done ? 'checked' : ''}><span class="grow">${text}</span><span class="muted">${sub}</span></label>`;
   // A dinner added after shopping: ask only for what is missing.
-  const item = (i) => { const had = bought(got, i.id), more = had > 0 && had < i.total; return row(`${i.id}@${i.total}`, `${i.name} <span class="muted jp">${i.jp}</span>`, more ? `${amount(ING[i.id], i.total - had)} more` : i.text, had >= i.total); };
+  const item = (i) => { const had = bought(got, i.id), more = had > 0 && had < i.total; return row(`${i.id}@${i.total}`, `${i.name} <span class="muted jp">${i.jp}</span>${i.left ? '<br><span class="good small">You have some left</span>' : ''}`, more ? `${amount(ING[i.id], i.total - had)} more` : i.text, had >= i.total); };
   const empty = !l.items.length && !l.own.length;
   app.innerHTML = `${nav('shop')}<h1>Shopping list</h1>
     ${empty ? '<p class="muted">The list is made from your planned meals. Nothing is planned yet.</p><a class="btn primary block" href="#health/week">Plan my meals</a>' : `
     <p class="muted">${pd ? `For your meals on <b>${span(pd)}</b>${today() > pd.from ? ', from today on' : ''}. ` : 'For your planned dinners. '}Tap what you have or have bought.</p>
     ${l.skipped ? `<p class="small"><b>You skipped ${l.skipped} breakfast${l.skipped === 1 ? '' : 's'} before this.</b> Look for leftover bread, eggs and cans at home first.</p>` : ''}
+    <a class="btn block" href="#health/use" style="margin-bottom:12px">Still have food at home? Use it first</a>
     ${l.before.length ? `<p class="small">Not on this list: ${l.before.map(x => `<a href="#health/cook/${esc(x.r)}">${esc(recipe(h.main, x.r).name)}</a> (${dayLabel(x.d)})`).join(', ')}, because this list starts on ${dm(pd.from)}.</p>` : ''}
     ${Object.entries(SECTIONS).filter(([k]) => k !== 'home').map(([k, name]) => { const x = l.items.filter(i => i.section === k); return x.length ? `<section class="card"><h2>${name}</h2>${x.map(item).join('')}</section>` : ''; }).join('')}
     ${l.own.length ? `<section class="card"><h2>From my own recipes</h2>${[...new Set(l.own)].map(x => row(`own:${x}`, esc(x), '')).join('')}</section>` : ''}
