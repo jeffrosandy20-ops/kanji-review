@@ -82,7 +82,7 @@ function sleepCard() {
     ['clothes', 'Hoodie and socks next to the phone'],
     ['rice', `Rice cooker timer for ${clock(night.wake)}`],
   ];
-  const feel = `<p class="small" style="margin-bottom:6px">How do you feel?</p><div class="feel">${FEEL.map((f, i) => `<button type="button" data-feel="${i + 1}" class="${day.feel === i + 1 ? 'primary' : ''}">${f}</button>`).join('')}</div>`;
+  const feel = `<p class="small" style="margin-bottom:6px"><b>How did you feel this morning?</b> About an hour after waking up. Getting tired later doesn't change it.</p><div class="feel">${FEEL.map((f, i) => `<button type="button" data-feel="${i + 1}" class="${day.feel === i + 1 ? 'primary' : ''}">${f}</button>`).join('')}</div>`;
   return `<section class="card"><h2>Sleep</h2>
     ${morning && !day.up ? `<button type="button" id="up" class="primary block">I'm up</button><p class="muted small">Take the blanket with you if it's cold. Standing up is the only job.</p>
       <p class="small" style="margin-bottom:6px">Already up for a while? I woke up:</p><div class="chips">${AGO.map(([m, l]) => `<button type="button" data-ago="${m}">${l}</button>`).join('')}</div>` : ''}
@@ -322,13 +322,13 @@ function weekScreen() {
     <section class="card"><h2>One thing to try</h2><p><b>${w.tip.text}</b></p></section>
     <section class="card"><h2>Your last 7 days</h2><table class="sum">
       ${row('Sleep', w.sleep ? `${hours(w.sleep)} a night` : none)}
-      ${row('Feeling', w.feel ? FEEL[Math.round(w.feel) - 1] : none)}
+      ${row('Feeling in the morning', w.feel ? FEEL[Math.round(w.feel) - 1] : none)}
       ${row('Calories', w.kcal ? `about ${w.kcal} a day` : none)}
       ${row('Protein', w.p !== null ? `about ${w.p} g a day` : none)}
       ${row('Vegetables & fruit', w.v !== null ? `${w.v} handfuls a day` : none)}
       ${row('Home-cooked meals', w.cooked)}${row('Days you biked', w.bike)}</table>
       <p class="muted small">Only days you filled in are counted.</p>
-      ${f ? `<p class="small">After 7 hours or more you feel <b>${FEEL[Math.round(f.long) - 1].toLowerCase()}</b> on average. After less, <b>${FEEL[Math.round(f.short) - 1].toLowerCase()}</b>.</p>` : ''}</section>
+      ${f ? `<p class="small">After 7 hours or more of sleep, your mornings feel <b>${FEEL[Math.round(f.long) - 1].toLowerCase()}</b> on average. After less, <b>${FEEL[Math.round(f.short) - 1].toLowerCase()}</b>.</p>` : ''}</section>
     <p class="muted small">Still tired after 2-3 weeks of good sleep? Ask your school's health centre or a doctor.</p>`;
   on('#mk', () => { if (has && !confirm('Replace the dinners from today on?')) return; change(x => { const past = Object.fromEntries(Object.entries(x.main.plan).filter(([d]) => d < t)); x.main.plan = { ...past, ...planWeek(x, t, occ, settings()) }; x.main.got = {}; }); });
   on('[data-swap]', (e) => change(x => { x.main.plan = refill(x, swapDinner(x, e.dataset.swap, occ(e.dataset.swap), settings())); }));
