@@ -1,6 +1,7 @@
 // Health rules: sleep steps, daily needs, dinners that fit the schedule, shopping, weekly look.
 // Pure. Clock times are minutes since midnight; `occ` = one day's events from the Schedule.
-import { ING, RECIPES, STAFF_MEAL } from './foods.js';
+import { ING, RECIPES, STAFF_MEAL, KEEP, FREEZE, CHOP } from './foods.js';
+export { KEEP };
 import { addDays, toMin, jobFor } from '../pay.js';
 
 export const clock = (min) => { const m = ((Math.round(min) % 1440) + 1440) % 1440; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
@@ -86,47 +87,82 @@ export function dinnerRoom(occ, settings) {
 const hash = (s) => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
 const dinners = (main) => allRecipes(main).filter(r => r.kind !== 'breakfast' && !main.hidden.includes(r.id));
 
-export function planWeek(h, from, occOf, settings, left = null) {
+// Everything is bought at the start, so a recipe only fits while its ingredients still keep.
+const dayNo = (from, d) => Math.round((Date.parse(d) - Date.parse(from)) / 864e5);
+const keeps = (r, day) => r.ing.every(([id]) => (KEEP[id] ?? 99) >= day);
+const inPlan = (h, d) => (h.main.period && d >= h.main.period.from ? dayNo(h.main.period.from, d) : 0);
+
+export function planWeek(h, from, occOf, settings, left = null, days = 7) {
   const last = {};
   for (const [d, x] of Object.entries(h.days)) for (const m of x?.meals || []) if (m.r && !(last[m.r] > d)) last[m.r] = d;
   const order = dinners(h.main).sort((a, b) => (last[a.id] || '').localeCompare(last[b.id] || '') || hash(from + a.id) - hash(from + b.id));
-  const plan = {}, used = new Set();
-  let batches = 0, prev = null;
-  for (let i = 0; i < 7; i++) {
+  const plan = {}, used = {}, batchDays = [];
+  let prev = null;
+  for (let i = 0; i < days; i++) {
     const d = addDays(from, i), room = dinnerRoom(occOf(d), settings);
     if (room.staff) { plan[d] = { t: 'staff' }; prev = null; continue; }
     if (left && d <= left.until && left.n > 0 && (left.fresh || room.min <= 15)) { plan[d] = { t: 'left', r: left.r }; left.n--; left.fresh = false; continue; }
-    const fits = order.filter(r => r.min <= room.min && !used.has(r.id));
-    const pool = room.batch && batches < 2 && fits.some(r => r.kind === 'batch') ? fits.filter(r => r.kind === 'batch') : fits.filter(r => r.kind !== 'batch' || (r.mine && batches < 2)); // quick two-meal dinners fit busy days too
-    const r = pool.find(x => !x.main || x.main !== prev) || pool[0];
+    const more = batchDays.filter(b => b > i - 7).length < 2; // big pots: two in any 7 days
+    const can = order.filter(r => r.min <= room.min && keeps(r, i));
+    const pick = (fits) => {
+      const pool = room.batch && more && fits.some(r => r.kind === 'batch') ? fits.filter(r => r.kind === 'batch') : fits.filter(r => r.kind !== 'batch' || (r.mine && more)); // quick two-meal dinners fit busy days too
+      return pool.find(x => !x.main || x.main !== prev) || pool[0];
+    };
+    // Something new if possible, otherwise the one cooked longest ago.
+    const r = pick(can.filter(r => !(r.id in used))) || can.filter(r => r.id in used && r.kind !== 'batch').sort((a, b) => used[a.id] - used[b.id])[0];
     if (!r) { plan[d] = { t: 'none' }; continue; }
-    plan[d] = { t: 'cook', r: r.id }; used.add(r.id); prev = r.main;
-    if (r.kind === 'batch') { batches++; left = { r: r.id, n: r.serves - 1, until: addDays(d, 2), fresh: true }; }
+    plan[d] = { t: 'cook', r: r.id }; used[r.id] = i; prev = r.main;
+    if (r.kind === 'batch') { batchDays.push(i); left = { r: r.id, n: r.serves - 1, until: addDays(d, 2), fresh: true }; }
   }
   return plan;
 }
 
-// The next 7 days, once a whole planned week has passed; null when there is nothing to do.
-// Picking single recipes is not a week plan, so it never starts one.
-export function renewPlan(h, today, occOf, settings) {
-  const plan = h.main.plan, last = Object.keys(plan).sort().at(-1);
-  if (!last || last >= today || !Array.from({ length: 7 }, (_, i) => addDays(last, -i)).every(d => plan[d])) return null;
-  // Food cooked in the last 2 days may still have portions left.
+// Shopping happens around the 1st and the middle of the month, so those are the ready-made choices.
+const halfEnd = (d) => (Number(d.slice(8)) <= 15 ? `${d.slice(0, 8)}15` : addDays(`${addDays(`${d.slice(0, 8)}28`, 4).slice(0, 8)}01`, -1));
+const half = (from, end = halfEnd(from)) => ({ from, days: dayNo(from, end) + 1, half: true });
+export const lastDay = (p) => addDays(p.from, p.days - 1);
+export function periods(today) {
+  const starts = /-(01|16)$/.test(today) ? today : addDays(halfEnd(today), 1), a = half(starts);
+  return [a, half(addDays(lastDay(a), 1)), { from: today, days: 14 }];
+}
+
+// Food cooked in the last 2 days before a plan may still have portions left.
+function leftBefore(h, from) {
+  const plan = h.main.plan;
   let left = null;
-  for (const d of [addDays(today, -2), addDays(today, -1)]) {
+  for (const d of [addDays(from, -2), addDays(from, -1)]) {
     const r = plan[d]?.t === 'cook' && recipe(h.main, plan[d].r);
     if (!r || r.kind !== 'batch') continue;
-    const n = r.serves - 1 - Object.entries(plan).filter(([k, x]) => k > d && x.t === 'left' && x.r === r.id).length;
+    const n = r.serves - 1 - Object.entries(plan).filter(([k, x]) => k > d && k < from && x.t === 'left' && x.r === r.id).length;
     if (n > 0) left = { r: r.id, n, until: addDays(d, 2), fresh: n === r.serves - 1 };
   }
-  return { ...h.main, plan: { ...plan, ...planWeek(h, today, occOf, settings, left) }, got: {} };
+  return left;
+}
+
+// A new plan for these dates. Dinners before them stay; anything later is replaced.
+export function startPlan(h, period, occOf, settings) {
+  const past = Object.fromEntries(Object.entries(h.main.plan).filter(([d]) => d < period.from));
+  return { ...h.main, plan: { ...past, ...planWeek(h, period.from, occOf, settings, leftBefore(h, period.from), period.days) }, period, got: {} };
+}
+
+// The next plan, from two days before this one ends so there is time to shop; null when there is nothing to do.
+// Picking single recipes is not a plan, so it never starts one.
+export function renewPlan(h, today, occOf, settings) {
+  const { plan, period } = h.main;
+  const end = period ? lastDay(period) : Object.keys(plan).sort().at(-1);
+  if (!end || today < addDays(end, period ? -2 : 1)) return null;
+  if (!period && !Array.from({ length: 7 }, (_, i) => addDays(end, -i)).every(d => plan[d])) return null;
+  const from = today > end ? today : addDays(end, 1);
+  let next = { from, days: period?.days };
+  if (!period || period.half) { next = half(from); if (next.days < 5) next = half(from, halfEnd(addDays(lastDay(next), 1))); }
+  return startPlan(h, next, occOf, settings);
 }
 
 export function swapDinner(h, date, occ, settings) {
   const plan = { ...h.main.plan }, old = plan[date]?.r;
   const room = dinnerRoom(occ, settings);
   const taken = new Set(Object.values(plan).map(x => x.r));
-  const ring = dinners(h.main).filter(r => (r.kind !== 'batch' || r.mine) && r.min <= (room.staff ? 20 : room.min)).sort((a, b) => hash(date + a.id) - hash(date + b.id));
+  const ring = dinners(h.main).filter(r => (r.kind !== 'batch' || r.mine) && r.min <= (room.staff ? 20 : room.min) && keeps(r, inPlan(h, date))).sort((a, b) => hash(date + a.id) - hash(date + b.id));
   const at = ring.findIndex(r => r.id === old);
   const next = [...ring.slice(at + 1), ...ring.slice(0, Math.max(0, at))].find(r => !taken.has(r.id));
   if (!next) return plan;
@@ -179,17 +215,29 @@ export function dryRice(g) {
 }
 
 export function shoppingList(h, today, occOf, settings) {
-  const need = {}, own = [];
+  const need = {}, own = [], before = [], bags = {}, chop = new Set(), start = h.main.period?.from;
   for (const [d, x] of Object.entries(h.main.plan).sort()) {
     if (d < today || x.t !== 'cook' || eaten(h.days[d], x.r)) continue;
     if (occOf && dinnerRoom(occOf(d), settings).staff) continue; // a shift was added later: you eat at work
+    if (start && d < start) { before.push({ d, r: x.r }); continue; } // bought on the trip before
     const r = recipe(h.main, x.r);
     if (r?.own) own.push(...r.lines);
-    for (const [id, g] of r?.ing || []) need[id] = (need[id] || 0) + g;
+    for (const [id, g] of r?.ing || []) {
+      need[id] = (need[id] || 0) + g;
+      if (FREEZE.includes(id) && inPlan(h, d) >= 2) (bags[id] ??= []).push(g);
+      if (inPlan(h, d) > CHOP[id]) chop.add(id);
+    }
   }
   const all = Object.entries(need).map(([id, g]) => ({ id, name: ING[id].name, jp: ING[id].jp, section: ING[id].section, text: amount(ING[id], g), yen: ING[id].yen * (ING[id].piece ? Math.max(1, Math.ceil(g / ING[id].piece - 0.05)) * ING[id].piece : g) / 100 }));
   const items = all.filter(i => i.section !== 'home');
-  return { items, home: all.filter(i => i.section === 'home'), own, yen: Math.round(items.reduce((t, i) => t + i.yen, 0) / 100) * 100 };
+  const freeze = Object.entries(bags).map(([id, b]) => ({ id, name: ING[id].name, bags: b }));
+  return { items, rice: dryRice(need.rice || 0).dry, before, freeze, chop: [...chop].map(id => ING[id].name), home: all.filter(i => i.section === 'home'), own, yen: Math.round(items.reduce((t, i) => t + i.yen, 0) / 100) * 100 };
+}
+
+// Meat and fish to move from the freezer to the fridge tonight, for tomorrow's dinner.
+export function thaw(h, today, occOf, settings) {
+  const d = addDays(today, 1), x = dinnerOn(h, d, occOf(d), settings);
+  return x.t === 'cook' && inPlan(h, d) >= 2 ? recipe(h.main, x.r).ing.map(([id]) => id).filter(id => FREEZE.includes(id)) : [];
 }
 
 // ---------- weekly look ----------
@@ -230,6 +278,8 @@ export function healthSteps(h, today, now, occOf, settings) {
   const out = [], day = eatDate(today, now), dinner = dinnerOn(h, day, occOf(day), settings);
   if (now >= 300 && now < 720 && !h.days[today]?.up) out.push({ id: 'sleep', icon: '☀️', title: 'Good morning', text: 'Tap when you are up', href: '#health' });
   if (dinner.r && (now >= 960 || now < 240) && !eaten(h.days[day], dinner.r)) out.push({ id: 'dinner', icon: '🍳', title: `Dinner: ${recipe(h.main, dinner.r).name}`, text: dinner.t === 'left' ? 'Already cooked. Just heat it well.' : `About ${recipe(h.main, dinner.r).min} minutes`, href: `#health/cook/${dinner.r}` });
+  const p = h.main.period;
+  if (p && today >= addDays(p.from, -3) && today <= addDays(p.from, 1) && !Object.keys(h.main.got).length) out.push({ id: 'shop', icon: '🛒', title: 'Your shopping list is ready', text: `Dinners for ${p.days} days`, href: '#health/shop' });
   const t = tonight(h, today, now, occOf(tonightDate(today, now)));
   const until = sinceNoon(t.ready) - sinceNoon(now);
   if ((now >= 1200 || now < 300) && until <= 60 && !h.days[t.date]?.bed) out.push({ id: 'bed', icon: '🌙', title: `Get ready for bed at ${clock(t.ready)}`, text: `In bed at ${clock(t.sleep)}, up at ${clock(t.wake)}`, href: '#health' });

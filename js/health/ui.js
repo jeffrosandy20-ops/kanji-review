@@ -4,7 +4,7 @@
 //  #health/shop       shopping list                           #health/week      dinners + how the week went
 //  #health/settings   your details and wake-up time
 import { FOODS, ING, SECTIONS, SIZES } from './foods.js';
-import { clock, hours, bedDate, tonightDate, eatDate, sleepMin, fellAsleep, GOOD_NIGHTS, LATE_OK, tonight, needs, staffMeals, dayTotals, allRecipes, recipe, dinnerRoom, planWeek, swapDinner, setDinner, dinnerOn, eaten, shoppingList, weekLook, sleepFeel, measure, dryRice } from './plan.js';
+import { clock, hours, bedDate, tonightDate, eatDate, sleepMin, fellAsleep, GOOD_NIGHTS, LATE_OK, tonight, needs, staffMeals, dayTotals, allRecipes, recipe, dinnerRoom, startPlan, periods, lastDay, thaw, swapDinner, setDinner, dinnerOn, eaten, shoppingList, weekLook, sleepFeel, measure, dryRice } from './plan.js';
 import { expandEvents, parseTime, newId } from '../events.js';
 import { addDays, parseDate, toMin } from '../pay.js';
 import { planChain } from '../money.js';
@@ -15,6 +15,9 @@ const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tokyo' })
 const nowMin = () => toMin(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Tokyo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date()));
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const dayLabel = (d) => (d === today() ? 'Today' : d === addDays(today(), 1) ? 'Tomorrow' : `${DOW[parseDate(d).getUTCDay()]} ${Number(d.slice(8))}`);
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const dm = (d) => `${Number(d.slice(8))} ${MON[Number(d.slice(5, 7)) - 1]}`;
+const span = (p) => { const e = lastDay(p); return p.from.slice(0, 7) === e.slice(0, 7) ? `${Number(p.from.slice(8))}–${dm(e)}` : `${dm(p.from)} – ${dm(e)}`; };
 const yen = (n) => '¥' + Math.round(n).toLocaleString('en-US');
 const WAITS = [[15, '15 min or less'], [30, '30 min'], [60, '1 hour'], [90, '1½ hours'], [120, '2 hours'], [180, '3 hours']];
 const AGO = [[15, '15 min ago'], [30, '30 min ago'], [60, '1 hour ago'], [120, '2 hours ago']];
@@ -125,6 +128,10 @@ function wireSleep() {
 const logRecipe = (d, r) => { (d.meals ??= []).push({ id: newId(), n: r.name, kcal: r.kcal, p: r.p, v: r.v, r: r.id }); };
 
 function dinnerCard(d) {
+  const ice = thaw(state(), d, occ, settings()).map(id => ING[id].name.toLowerCase());
+  return dinnerBody(d).replace(/<\/section>$/, `${ice.length ? `<p class="small"><b>For tomorrow:</b> move the ${ice.join(' and ')} from the freezer to the fridge tonight.</p>` : ''}</section>`);
+}
+function dinnerBody(d) {
   const h = state(), x = dinnerOn(h, d, occ(d), settings());
   if (x.t === 'staff') return `<section class="card"><h2>Dinner</h2><p><b>Staff meal at work.</b> <span class="muted">Nothing to cook today.</span></p></section>`;
   if (!x.r) return `<section class="card"><h2>Dinner</h2><p class="muted">Nothing planned.</p><a class="btn primary block" href="#health/week">Plan my dinners</a><a class="btn block" href="#health/cook">Just pick a recipe</a></section>`;
@@ -289,36 +296,50 @@ function foodMoney() {
   return m.start && m.months[month]?.confirmed ? planChain(m, m.months, {}, month)[month]?.final.food ?? null : null;
 }
 function shopScreen() {
-  const h = state(), l = shoppingList(h, today(), occ, settings()), got = h.main.got, food = foodMoney();
+  const h = state(), l = shoppingList(h, today(), occ, settings()), got = h.main.got, food = foodMoney(), pd = h.main.period;
   const row = (key, text, sub) => `<label class="check buy ${got[key] ? 'gotit' : ''}"><input type="checkbox" data-got="${esc(key)}" ${got[key] ? 'checked' : ''}><span class="grow">${text}</span><span class="muted">${sub}</span></label>`;
   const item = (i) => row(i.id, `${i.name} <span class="muted jp">${i.jp}</span>`, i.text);
   const empty = !l.items.length && !l.own.length;
   app.innerHTML = `${nav('shop')}<h1>Shopping list</h1>
     ${empty ? '<p class="muted">The list is made from your planned dinners. Nothing is planned yet.</p><a class="btn primary block" href="#health/week">Plan my dinners</a>' : `
-    <p class="muted">For your planned dinners. Tap what you have or have bought.</p>
+    <p class="muted">${pd ? `For your dinners on <b>${span(pd)}</b>${today() > pd.from ? ', from today on' : ''}. ` : 'For your planned dinners. '}Tap what you have or have bought.</p>
+    ${l.before.length ? `<p class="small">Not on this list: ${l.before.map(x => `<a href="#health/cook/${esc(x.r)}">${esc(recipe(h.main, x.r).name)}</a> (${dayLabel(x.d)})`).join(', ')}, because this list starts on ${dm(pd.from)}.</p>` : ''}
     ${Object.entries(SECTIONS).filter(([k]) => k !== 'home').map(([k, name]) => { const x = l.items.filter(i => i.section === k); return x.length ? `<section class="card"><h2>${name}</h2>${x.map(item).join('')}</section>` : ''; }).join('')}
     ${l.own.length ? `<section class="card"><h2>From my own recipes</h2>${[...new Set(l.own)].map(x => row(`own:${x}`, esc(x), '')).join('')}</section>` : ''}
-    <p>About <b>${yen(l.yen)}</b> of food.${food ? ` Your food money is ${yen(food)} this month, about ${yen(Math.floor(food / 430) * 100)} a week.` : ''}</p>
+    ${(l.freeze.length || l.chop.length) && today() <= addDays(pd.from, 2) ? `<section class="card"><h2>When you get home: freeze these</h2>
+      <p class="muted small">One bag for each dinner, pressed flat. Do it the day you buy them.</p>
+      ${l.freeze.map(f => `<p><b>${f.name}</b><br>${f.bags.map(g => `${g} g`).join(' · ')}</p>`).join('')}
+      ${l.chop.length ? `<p><b>${l.chop.join(', ')}</b><br>Cut, then freeze what you won't use in the first few days. Cook it from frozen.</p>` : ''}
+      <p class="muted small">Meat for the first 2 days stays in the fridge. Check the dates on tofu and eggs.</p></section>` : ''}
+    <p>About <b>${yen(l.yen)}</b> of food.${food ? ` Your food money is ${yen(food)} this month, about ${pd ? `${yen(Math.floor(food * pd.days / 3040) * 100)} for ${pd.days} days` : `${yen(Math.floor(food / 430) * 100)} a week`}.` : ''}</p>
     <p class="muted small">Prices are guesses, and shops sell bigger packs, so you may pay more at the till.</p>
-    <section class="card"><h2>${SECTIONS.home}</h2><p class="muted">${l.home.map(i => `${i.name} <span class="jp">${i.jp}</span>`).join(', ')}</p></section>`}`;
+    <section class="card"><h2>${SECTIONS.home}</h2>${l.rice ? `<p>You need about <b>${l.rice >= 1000 ? `${(Math.ceil(l.rice / 100) / 10).toFixed(1)} kg` : `${l.rice} g`}</b> of dry rice <span class="jp muted">米</span> for these dinners.</p>` : ''}<p class="muted">${l.home.filter(i => i.id !== 'rice').map(i => `${i.name} <span class="jp">${i.jp}</span>`).join(', ')}</p></section>`}`;
   on('[data-got]', (e) => change(x => { if (e.checked) x.main.got[e.dataset.got] = true; else delete x.main.got[e.dataset.got]; }), 'change');
 }
 
 // ---------- week ----------
 function weekScreen() {
   const h = state(), t = today(), w = weekLook(h, t, occ, settings()), f = sleepFeel(h);
-  const dates = Array.from({ length: 7 }, (_, i) => addDays(t, i)), has = dates.some(d => h.main.plan[d]);
+  const pd = h.main.period, ahead = Object.keys(h.main.plan).filter(d => d >= t).sort(), has = ahead.length > 0;
+  const dates = has ? Array.from({ length: Math.min(40, Math.round((Date.parse(ahead.at(-1)) - Date.parse(ahead[0])) / 864e5) + 1) }, (_, i) => addDays(ahead[0], i)) : [];
+  const choices = periods(t);
+  const choose = `<p style="margin-bottom:8px">Which days are you shopping for?</p>
+      ${choices.map((p, i) => `<button type="button" class="block" data-period="${i}" style="margin-bottom:8px"><b>${span(p)}</b><br><span class="muted small">${p.half ? `${p.days} days${p.from === t ? ', from today' : ''}` : '2 weeks from today'}</span></button>`).join('')}
+      <details id="d-dates"><summary>Other dates</summary><form id="pf" class="two"><div><label for="pa">First day</label><input id="pa" type="date" min="${t}" value="${t}"></div><div><label for="pz">Last day</label><input id="pz" type="date" min="${t}" value="${addDays(t, 13)}"></div>
+      <button class="block" style="grid-column:1/-1">Plan these days</button></form><p id="perr" class="err small" role="alert"></p></details>`;
   const line = (d) => {
     const x = dinnerOn(h, d, occ(d), settings()), r = x.r && recipe(h.main, x.r);
     return `<div class="plan-day"><b>${dayLabel(d)}</b><div class="grow">${x.t === 'staff' ? 'Staff meal' : r ? `<a href="#health/cook/${esc(r.id)}">${esc(r.name)}</a><div class="muted small">${x.t === 'left' ? 'Leftovers' : `${r.min} min`}</div>` : '<span class="muted">Nothing planned</span>'}</div>${x.t === 'staff' || eaten(h.days[d], x.r) ? '' : `<button type="button" class="link" data-swap="${d}" aria-label="Change dinner for ${dayLabel(d)}">Change</button>`}</div>`;
   };
   const row = (a, b) => `<tr><td>${a}</td><td>${b}</td></tr>`, none = '<span class="muted">not enough yet</span>';
   app.innerHTML = `${nav('week')}
-    <section class="card"><h2>Dinners for the next 7 days</h2>
-      ${has ? dates.map(line).join('') : '<p class="muted">This looks at your classes and shifts, then picks dinners you have time for.</p>'}
-      <button type="button" id="mk" class="block ${has ? '' : 'primary'}" style="margin-top:10px">${has ? 'Make a new plan' : 'Plan my dinners'}</button>
-      ${has ? '<a class="btn primary block" style="margin-top:8px" href="#health/shop">See the shopping list</a>' : ''}
-      <p class="muted small">${has ? 'When this plan ends, the next 7 days are planned by themselves.' : 'After that, a new week is planned by itself.'}</p></section>
+    <section class="card"><h2>${has ? `Dinners${pd && lastDay(pd) >= t ? ` · ${span({ from: dates[0], days: dates.length })}` : ''}` : 'Plan my dinners'}</h2>
+      ${has ? `<a class="btn primary block" href="#health/shop">See the shopping list</a>
+        ${dates.slice(0, 7).map(line).join('')}
+        ${dates.length > 7 ? `<details id="d-more"><summary>Show the other ${dates.length - 7} days</summary>${dates.slice(7).map(line).join('')}</details>` : ''}
+        <details id="d-new" ${pd && lastDay(pd) >= t ? '' : 'open'}><summary>Make a new plan or choose other days</summary>${choose}</details>
+        ${pd && lastDay(pd) >= t ? '<p class="muted small">Two days before this plan ends, the next one is made by itself.</p>' : ''}`
+    : `<p class="muted">Picks dinners that fit your classes and shifts, and makes one shopping list for all of them. Food that spoils fast is only planned for the first days.</p>${choose}`}</section>
     <section class="card"><h2>One thing to try</h2><p><b>${w.tip.text}</b></p></section>
     <section class="card"><h2>Your last 7 days</h2><table class="sum">
       ${row('Sleep', w.sleep ? `${hours(w.sleep)} a night` : none)}
@@ -330,7 +351,19 @@ function weekScreen() {
       <p class="muted small">Only days you filled in are counted.</p>
       ${f ? `<p class="small">After 7 hours or more of sleep, your mornings feel <b>${FEEL[Math.round(f.long) - 1].toLowerCase()}</b> on average. After less, <b>${FEEL[Math.round(f.short) - 1].toLowerCase()}</b>.</p>` : ''}</section>
     <p class="muted small">Still tired after 2-3 weeks of good sleep? Ask your school's health centre or a doctor.</p>`;
-  on('#mk', () => { if (has && !confirm('Replace the dinners from today on?')) return; change(x => { const past = Object.fromEntries(Object.entries(x.main.plan).filter(([d]) => d < t)); x.main.plan = { ...past, ...planWeek(x, t, occ, settings()) }; x.main.got = {}; }); });
+  const start = (p) => {
+    if (ahead.some(d => d >= p.from) && !confirm(`Replace the dinners from ${dm(p.from)} on?`)) return;
+    app.querySelector('#d-new')?.removeAttribute('open');
+    change(x => { x.main = startPlan(x, p, occ, settings()); }); toast(`Planned ${span(p)}`); scrollTo(0, 0);
+  };
+  on('[data-period]', (e) => start(choices[Number(e.dataset.period)]));
+  on('#pf', (e, ev) => {
+    ev.preventDefault();
+    const a = $('#pa').value, z = $('#pz').value, n = a && z ? Math.round((Date.parse(z) - Date.parse(a)) / 864e5) + 1 : 0;
+    if (!(a >= t) || n < 1) { $('#perr').textContent = 'Pick a first day from today on, and a last day after it.'; return; }
+    if (n > 21) { $('#perr').textContent = 'Up to 3 weeks at a time, so the food stays good.'; return; }
+    start({ from: a, days: n });
+  }, 'submit');
   on('[data-swap]', (e) => change(x => { x.main.plan = refill(x, swapDinner(x, e.dataset.swap, occ(e.dataset.swap), settings())); }));
 }
 

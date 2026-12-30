@@ -77,6 +77,11 @@ export const ING = Object.fromEntries(Object.entries(I).map(([id, [name, jp, kca
 const TBSP = { soy: 18, mirin: 18, miso: 18, honey: 21, kecap: 20, worcester: 18, sauce: 18, oil: 12, sesame: 12, mayo: 12, sugar: 9, starch: 9, flour: 9, stock: 9, dashi: 9 };
 for (const [id, g] of Object.entries(TBSP)) ING[id].tbsp = g;
 
+// One big shopping trip: how many days things last in the fridge (not listed = longer than a plan).
+export const KEEP = { sprouts: 2, cucumber: 5, tomato: 7, milk: 7, tofu: 8, piman: 9, yakisoba: 9, napa: 12, daikon: 14, cabbage: 21, egg: 21 };
+export const FREEZE = ['thigh', 'breast', 'chickenmince', 'pork', 'porkmince', 'beef', 'loin', 'salmon', 'saba'];
+export const CHOP = { komatsuna: 4, shimeji: 6, negi: 8 }; // freeze these when they are used after this many days
+
 const VEG_PORTION = 70; // g; five a day is the usual 350 g goal
 
 // Totals for ONE serving, worked out from the ingredients.
@@ -106,8 +111,8 @@ const R = [
     ['Fry one egg and take it out.', 'Fry garlic and small pieces of chicken until cooked through.', 'Add the other egg and scramble, then add rice and chopped greens on high heat.', 'Add soy sauce and sugar (or kecap manis if you have it). Top with the fried egg and cucumber.'], 'Best with leftover cold rice.'],
   ['mapo-tofu', 'Mild mapo tofu', 'main', 20, 1, 'pork', [['rice', 180], ['tofu', 200], ['porkmince', 80], ['negi', 40], ['miso', 12], ['soy', 6], ['sugar', 3], ['garlic', 5], ['ginger', 5], ['starch', 5], ['sesame', 4]],
     ['Fry garlic, ginger and minced pork until brown.', 'Add 120 ml water, miso, soy sauce and sugar.', 'Add tofu cubes and green onion, simmer 4 minutes.', 'Mix the starch with 1 tbsp water, stir it in until thick. Finish with sesame oil.'], ''],
-  ['pork-yaki-udon', 'Pork & egg fried udon', 'main', 10, 1, 'pork', [['udon', 200], ['pork', 100], ['cabbage', 80], ['sprouts', 100], ['egg', 50], ['soy', 12], ['mirin', 6], ['sesame', 4]],
-    ['Microwave the frozen udon as the pack says.', 'Fry the pork in sesame oil until fully cooked.', 'Add chopped cabbage and bean sprouts, 2 minutes.', 'Add the udon, soy sauce and mirin, 1 minute. Top with a fried egg.'], ''],
+  ['pork-yaki-udon', 'Pork & egg fried udon', 'main', 10, 1, 'pork', [['udon', 200], ['pork', 100], ['cabbage', 160], ['egg', 50], ['soy', 12], ['mirin', 6], ['sesame', 4]],
+    ['Microwave the frozen udon as the pack says.', 'Fry the pork in sesame oil until fully cooked.', 'Add chopped cabbage, 3 minutes.', 'Add the udon, soy sauce and mirin, 1 minute. Top with a fried egg.'], ''],
   ['niku-dofu', 'Simmered pork & tofu (niku-dofu)', 'main', 15, 1, 'pork', [['rice', 150], ['tofu', 200], ['pork', 100], ['onion', 80], ['shimeji', 50], ['negi', 20], ['soy', 18], ['mirin', 18], ['sugar', 3], ['dashi', 1]],
     ['Boil 120 ml water with dashi, soy sauce, mirin and sugar.', 'Add the sliced onion and mushrooms, lid on, 4 minutes.', 'Add the pork, separating the slices, then the tofu in big pieces. Simmer 5 minutes until the pork is cooked.', 'Add the green onion. Eat with rice.'], 'Sweet and salty. Warm for winter.'],
   ['tuna-tomato-pasta', 'Tuna tomato pasta', 'main', 20, 1, 'fish', [['pasta', 100], ['tuna', 70], ['tomatocan', 200], ['onion', 60], ['spinach', 60], ['garlic', 5], ['oil', 4]],

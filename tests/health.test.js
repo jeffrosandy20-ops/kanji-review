@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ING, RECIPES, FOODS, SECTIONS, nutrition } from '../js/health/foods.js';
 import { cleanHealth, emptyHealth, healthDocs, healthFromDocs } from '../js/health/state.js';
-import { measure, dryRice, spoon, bedDate, eatDate, sleepMin, fellAsleep, wakePlan, tonight, needs, staffMeals, dayTotals, dinnerRoom, planWeek, swapDinner, dinnerOn, shoppingList, weekLook, amount, renewPlan } from '../js/health/plan.js';
+import { measure, dryRice, spoon, bedDate, eatDate, sleepMin, fellAsleep, wakePlan, tonight, needs, staffMeals, dayTotals, dinnerRoom, planWeek, swapDinner, dinnerOn, shoppingList, weekLook, amount, renewPlan, startPlan, periods, thaw, healthSteps, KEEP } from '../js/health/plan.js';
 import { nextSteps, backLink } from '../js/next.js';
 import { withDefaults, withMoneyDefaults } from '../js/data.js';
 import { emptyJp } from '../js/jp/progress.js';
@@ -62,24 +62,83 @@ test('small amounts are shown in spoons', () => {
   assert.equal(spoon(ING.ginger, 1), '¼ tsp');
 });
 
-test('the dinner plan starts a new week only after a whole planned week has ended', () => {
-  const none = () => [], h = emptyHealth();
-  assert.equal(renewPlan(h, D, none, settings), null); // never planned
+const none = () => [];
+const planned = (from, days, extra = {}) => { const h = emptyHealth(); h.main = startPlan(h, { from, days, ...extra }, none, settings); return h; };
+
+test('dates to plan for: the next two half months, or two weeks from today', () => {
+  const f = (t) => periods(t).map(p => [p.from, p.days, !!p.half]);
+  assert.deepEqual(f('2029-12-30'), [['2030-01-01', 15, true], ['2030-01-16', 16, true], ['2029-12-30', 14, false]]);
+  assert.deepEqual(f('2030-02-01'), [['2030-02-01', 15, true], ['2030-02-16', 13, true], ['2030-02-01', 14, false]]);
+  assert.deepEqual(f('2030-02-10')[0], ['2030-02-16', 13, true]);
+  assert.deepEqual(f('2030-02-16')[0], ['2030-02-16', 13, true]);
+});
+
+test('a plan for later: only those days, nearer dinners stay, one list for all of it', () => {
+  const h = emptyHealth(); h.main.plan = { [D]: { t: 'cook', r: 'gyudon' }, '2030-03-20': { t: 'cook', r: 'gyudon' }, '2030-04-20': { t: 'cook', r: 'gyudon' } }; h.main.got = { onion: true };
+  h.main = startPlan(h, { from: '2030-03-16', days: 16, half: true }, none, settings);
+  const days = Object.keys(h.main.plan).sort();
+  assert.equal(days.length, 17); assert.equal(days[0], D); assert.equal(days[1], '2030-03-16'); assert.equal(days.at(-1), '2030-03-31');
+  assert.deepEqual(h.main.got, {}); assert.deepEqual(h.main.period, { from: '2030-03-16', days: 16, half: true });
+  const l = shoppingList(h, D, none, settings);
+  assert.ok(!l.items.some(i => i.id === 'beef') || Object.entries(h.main.plan).some(([d, x]) => d > D && x.r === 'gyudon'));
+  assert.deepEqual(l.before, [{ d: D, r: 'gyudon' }]);
+  assert.deepEqual(cleanHealth(h).main.period, h.main.period);
+  assert.deepEqual(healthFromDocs(healthDocs(h)).main.period, h.main.period);
+  assert.equal(cleanHealth({ main: { period: { from: 'x', days: 5 } } }).main.period, undefined);
+});
+
+test('two or three weeks from one shopping trip: nothing is planned after it would spoil', () => {
+  const by = Object.fromEntries(RECIPES.map(r => [r.id, r]));
+  for (const days of [14, 16, 21]) for (const busy of [none, () => [ev({ start: '18:00', end: '20:30' })], () => [ev({ start: '17:00', end: '19:00' })]]) {
+    const h = emptyHealth(), plan = planWeek(h, D, busy, settings, null, days), list = Object.entries(plan).sort();
+    assert.equal(list.length, days);
+    assert.ok(list.every(([, x]) => x.t === 'cook' || x.t === 'left'), `${days}`);
+    list.forEach(([d, x], i) => { if (x.t === 'cook') for (const [id] of by[x.r].ing) assert.ok((KEEP[id] ?? 99) >= i, `${x.r} ${id} on day ${i}`); });
+    for (let i = 1; i < list.length; i++) if (list[i][1].t === 'cook' && list[i - 1][1].t === 'cook') assert.notEqual(list[i][1].r, list[i - 1][1].r);
+    for (let i = 0; i + 7 <= days; i++) assert.ok(list.slice(i, i + 7).filter(([, x]) => x.t === 'cook' && by[x.r].kind === 'batch').length <= 2);
+  }
+  const h = planned(D, 14), late = Object.keys(h.main.plan).sort()[12];
+  const x = swapDinner(h, late, [], settings)[late];
+  for (const [id] of by[x.r].ing) assert.ok((KEEP[id] ?? 99) >= 12);
+});
+
+test('freezing: one bag per dinner for meat and fish used after the first two days', () => {
+  const h = emptyHealth(); h.main.period = { from: D, days: 14 };
+  h.main.plan = { [D]: { t: 'cook', r: 'yakisoba' }, '2030-03-06': { t: 'cook', r: 'pork-napa-hotpot' }, '2030-03-10': { t: 'cook', r: 'niku-dofu' } };
+  const l = shoppingList(h, D, none, settings);
+  assert.deepEqual(l.freeze.find(f => f.id === 'pork').bags, [120, 100]);
+  assert.ok(!l.freeze.some(f => ['egg', 'cabbage', 'tofu'].includes(f.id)));
+  assert.deepEqual(thaw(h, '2030-03-09', none, settings), ['pork']); // the evening before
+  assert.deepEqual(thaw(h, D, none, settings), []);
+  assert.equal(l.rice, dryRice(300).dry);
+});
+
+test('the plan renews itself from two days before it ends, for the next dates', () => {
+  const h = planned('2030-03-01', 15, { half: true });
+  assert.equal(renewPlan(emptyHealth(), D, none, settings), null); // never planned
+  assert.equal(renewPlan(h, '2030-02-20', none, settings), null); assert.equal(renewPlan(h, '2030-03-12', none, settings), null);
+  const m = renewPlan(h, '2030-03-13', none, settings);
+  assert.deepEqual(m.period, { from: '2030-03-16', days: 16, half: true });
+  for (const d of Object.keys(h.main.plan)) assert.deepEqual(m.plan[d], h.main.plan[d]);
+  assert.equal(renewPlan({ ...h, main: m }, '2030-03-15', none, settings), null); // only once
+  assert.deepEqual(renewPlan(h, '2030-04-03', none, settings).period, { from: '2030-04-03', days: 13, half: true }); // after a break: to the middle
+  assert.deepEqual(renewPlan(h, '2030-04-13', none, settings).period, { from: '2030-04-13', days: 18, half: true }); // too close: through to the end
+  assert.deepEqual(renewPlan(planned('2030-03-01', 14), '2030-03-13', none, settings).period, { from: '2030-03-15', days: 14 });
+});
+
+test('an old 7-day plan still renews; one picked recipe never does', () => {
+  const h = emptyHealth();
   h.main.plan = { '2030-03-01': { t: 'cook', r: 'gyudon' } };
-  assert.equal(renewPlan(h, D, none, settings), null); // one picked recipe is not a week
-  h.main.plan = planWeek(h, D, none, settings); h.main.got = { onion: true };
-  assert.equal(renewPlan(h, '2030-03-10', none, settings), null); // last day still in use
-  const m = renewPlan(h, '2030-03-11', none, settings);
-  assert.equal(Object.keys(m.plan).length, 14);
-  assert.deepEqual(m.got, {});
-  for (const d of Object.keys(h.main.plan)) assert.deepEqual(m.plan[d], h.main.plan[d]); // the past stays
-  assert.ok(renewPlan(h, '2030-04-20', none, settings).plan['2030-04-26']); // also after a long break
+  assert.equal(renewPlan(h, D, none, settings), null);
+  h.main.plan = planWeek(h, D, none, settings);
+  assert.equal(renewPlan(h, '2030-03-10', none, settings), null);
+  assert.deepEqual(renewPlan(h, '2030-03-11', none, settings).period, { from: '2030-03-11', days: 5, half: true });
 });
 
 test('a new week uses up portions cooked at the end of the last one', () => {
   const h = emptyHealth();
   for (let i = 4; i <= 9; i++) h.main.plan[`2030-03-0${i}`] = { t: 'cook', r: 'gyudon' };
-  h.main.plan['2030-03-10'] = { t: 'cook', r: 'tonjiru' };
+  h.main.plan['2030-03-10'] = { t: 'cook', r: 'tonjiru' }; h.main.period = { from: D, days: 7 };
   const left = { t: 'left', r: 'tonjiru' };
   const free = renewPlan(h, '2030-03-11', () => [], settings).plan;
   assert.deepEqual([free['2030-03-11'], free['2030-03-12'].t], [left, 'cook']); // a free day gets something new
@@ -247,6 +306,13 @@ test('saved data: one document per day, broken entries dropped', () => {
   assert.equal(bad.main.wake, '07:45'); assert.equal(bad.main.own.length, 1); assert.equal(bad.main.own[0].link, '');
   assert.deepEqual(bad.days, {});
   assert.deepEqual(cleanHealth(null), emptyHealth());
+});
+
+test('start screen: says when a shopping list is ready, until you start ticking', () => {
+  const h = planned('2030-03-16', 16); h.main.started = true;
+  const has = (t) => healthSteps(h, t, 800, none, settings).some(x => x.id === 'shop');
+  assert.deepEqual([has('2030-03-12'), has('2030-03-13'), has('2030-03-17'), has('2030-03-18')], [false, true, true, false]);
+  h.main.got = { onion: true }; assert.equal(has('2030-03-16'), false);
 });
 
 test('start screen: gentle, only what fits the hour', () => {

@@ -63,6 +63,8 @@ export function cleanHealth(raw) {
     if (isDate(d) && isObj(x) && ['cook', 'left', 'staff', 'none'].includes(x.t)) main.plan[d] = { t: x.t, ...(ID.test(x.r ?? '') ? { r: REPLACED[x.r] ?? x.r } : {}) };
   }
   for (const [k, v] of Object.entries(isObj(m.got) ? m.got : {})) if (v === true) main.got[k.slice(0, 300)] = true;
+  const pd = m.period; // the dates of the current dinner plan
+  if (isObj(pd) && isDate(pd.from) && Number.isInteger(pd.days) && pd.days >= 1 && pd.days <= 35) main.period = { from: pd.from, days: pd.days, ...(pd.half === true ? { half: true } : {}) };
   const days = {};
   for (const [d, x] of Object.entries(isObj(src.days) ? src.days : {})) { const c = isDate(d) ? cleanDay(x) : null; if (c) days[d] = c; }
   return { main, days };
