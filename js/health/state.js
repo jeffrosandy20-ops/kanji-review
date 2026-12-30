@@ -12,6 +12,9 @@ const num = (x, lo, hi) => (Number.isFinite(x) && x >= lo && x <= hi ? x : null)
 const isDate = (d) => DATE.test(d) && !isNaN(parseDate(d)) && parseDate(d).toISOString().startsWith(d);
 const lines = (x) => (Array.isArray(x) ? x.map(l => str(l, 300)).filter(Boolean).slice(0, 60) : []);
 
+// Recipes that were replaced: a plan made before still works.
+const REPLACED = { 'natto-egg-rice': 'tuna-egg-rice', 'pork-kimchi-udon': 'pork-yaki-udon', 'kimchi-tofu-soup': 'niku-dofu' };
+
 export const emptyHealth = () => ({
   main: { started: false, wake: '07:45', sleepMin: 450, profile: {}, hidden: [], own: [], plan: {}, got: {} },
   days: {},
@@ -52,12 +55,12 @@ export function cleanHealth(raw) {
   const main = {
     started: m.started === true, wake: time(m.wake) ?? base.main.wake, sleepMin: num(m.sleepMin, 360, 600) ?? base.main.sleepMin,
     profile: cleanProfile(m.profile),
-    hidden: (Array.isArray(m.hidden) ? m.hidden : []).filter(x => typeof x === 'string' && ID.test(x)),
+    hidden: (Array.isArray(m.hidden) ? m.hidden : []).filter(x => typeof x === 'string' && ID.test(x) && !REPLACED[x]),
     own: (Array.isArray(m.own) ? m.own : []).map(cleanOwn).filter(Boolean),
     plan: {}, got: {},
   };
   for (const [d, x] of Object.entries(isObj(m.plan) ? m.plan : {})) {
-    if (isDate(d) && isObj(x) && ['cook', 'left', 'staff', 'none'].includes(x.t)) main.plan[d] = { t: x.t, ...(ID.test(x.r ?? '') ? { r: x.r } : {}) };
+    if (isDate(d) && isObj(x) && ['cook', 'left', 'staff', 'none'].includes(x.t)) main.plan[d] = { t: x.t, ...(ID.test(x.r ?? '') ? { r: REPLACED[x.r] ?? x.r } : {}) };
   }
   for (const [k, v] of Object.entries(isObj(m.got) ? m.got : {})) if (v === true) main.got[k.slice(0, 300)] = true;
   const days = {};

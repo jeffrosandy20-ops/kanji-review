@@ -211,7 +211,7 @@ export function weekLook(h, today, occOf, settings) {
     : w.nights >= 2 && w.sleep < 420 ? tip('sleep', 'Go to bed at the time on the Today screen, not earlier, and get up at the same time every day.')
     : w.nights >= 3 && w.spread > 90 ? tip('steady', 'Try to fall asleep at about the same time each night.')
     : w.foodDays >= 2 && w.v < 3 ? tip('veg', 'Add one vegetable or fruit a day. Frozen spinach or a banana counts.')
-    : w.foodDays >= 2 && n && w.p < n.p * 0.8 ? tip('protein', 'Add one egg, natto or some tofu to a meal each day.')
+    : w.foodDays >= 2 && n && w.p < n.p * 0.8 ? tip('protein', 'Add one egg, a can of tuna or some tofu to a meal each day.')
     : w.foodDays >= 2 && !w.cooked ? tip('cook', 'Cook one easy 10-minute dinner this week.')
     : tip('keep', 'This is going well. Keep doing the same.');
   return w;

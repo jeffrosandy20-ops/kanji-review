@@ -59,7 +59,7 @@ test('small amounts are shown in spoons', () => {
   assert.equal(spoon(ING.soy, 18), '1 tbsp');
   assert.equal(spoon(ING.soy, 27), '1½ tbsp');
   assert.equal(spoon(ING.sugar, 3), '1 tsp');
-  assert.equal(spoon(ING.chili, 1), '¼ tsp');
+  assert.equal(spoon(ING.ginger, 1), '¼ tsp');
 });
 
 test('the dinner plan starts a new week only after a whole planned week has ended', () => {
@@ -93,6 +93,21 @@ test('a shift added after planning takes its dinner off the shopping list', () =
   const shift = ev({ type: 'work', title: 'Work', start: '17:00', end: '22:00' });
   assert.equal(dinnerRoom([shift], settings).staff, true);
   assert.equal(shoppingList(h, D, () => [shift], settings).items.length, 0);
+});
+
+test('nothing with kimchi, natto or chili; curry roux is the mild one', () => {
+  const all = JSON.stringify([RECIPES, ING, FOODS]);
+  assert.ok(!/kimchi|natto|chil[il]|gochu|douban|納豆|キムチ|唐辛子/i.test(all));
+  assert.match(ING.roux.name, /mild/i); assert.match(ING.roux.jp, /甘口/);
+});
+
+test('a plan made with a replaced recipe shows the new one', () => {
+  const h = cleanHealth({ main: { plan: { [D]: { t: 'cook', r: 'pork-kimchi-udon' }, '2030-03-05': { t: 'cook', r: 'kimchi-tofu-soup' }, '2030-03-06': { t: 'cook', r: 'gyudon' } }, hidden: ['natto-egg-rice'] } });
+  const ids = new Set(RECIPES.map(r => r.id));
+  for (const x of Object.values(h.main.plan)) assert.ok(ids.has(x.r), x.r);
+  assert.equal(h.main.plan['2030-03-06'].r, 'gyudon');
+  assert.equal(shoppingList(h, D, () => [], settings).items.length > 5, true);
+  assert.deepEqual(h.main.hidden, []);
 });
 
 test('a night belongs to the morning you wake up', () => {
