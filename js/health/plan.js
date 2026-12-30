@@ -163,7 +163,7 @@ export function swapMorning(h, d) {
 
 // Shopping happens around the 1st and the middle of the month, so those are the ready-made choices.
 const halfEnd = (d) => (Number(d.slice(8)) <= 15 ? `${d.slice(0, 8)}15` : addDays(`${addDays(`${d.slice(0, 8)}28`, 4).slice(0, 8)}01`, -1));
-const half = (from, end = halfEnd(from)) => ({ from, days: dayNo(from, end) + 1, half: true });
+const half = (from) => ({ from, days: dayNo(from, halfEnd(from)) + 1, half: true });
 export const lastDay = (p) => addDays(p.from, p.days - 1);
 export function periods(today) {
   const starts = /-(01|16)$/.test(today) ? today : addDays(halfEnd(today), 1), a = half(starts);
@@ -228,19 +228,6 @@ export function fitPlan(h, today, occOf, settings) {
   const touched = Object.keys(plan).filter(d => JSON.stringify(plan[d]) !== JSON.stringify(h.main.plan[d]));
   const changed = [...new Set([...(h.main.changed || []), ...touched])].filter(d => d >= today).sort();
   return { ...h.main, plan, spare, changed, rooms: { ...rooms, ...Object.fromEntries(moved.map(d => [d, now(d)])) } };
-}
-
-// The next plan, from two days before this one ends so there is time to shop; null when there is nothing to do.
-// Picking single recipes is not a plan, so it never starts one.
-export function renewPlan(h, today, occOf, settings) {
-  const { period } = h.main;
-  if (!period) return null;
-  const end = lastDay(period);
-  if (today < addDays(end, -2)) return null;
-  const from = today > end ? today : addDays(end, 1);
-  let next = { from, days: period.days };
-  if (period.half) { next = half(from); if (next.days < 5) next = half(from, halfEnd(addDays(lastDay(next), 1))); }
-  return startPlan(h, next, occOf, settings);
 }
 
 export function swapDinner(h, date, occ, settings) {

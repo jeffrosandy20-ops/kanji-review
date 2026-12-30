@@ -1,13 +1,10 @@
-// Makes the next dinner plan when one is about to end, and follows shifts that changed after planning. Runs whenever the site is opened or used.
-import { renewPlan, fitPlan } from './plan.js';
+// Follows shifts that changed after planning. It never makes a plan: only the buttons do that. Runs whenever the site is opened or used.
+import { fitPlan } from './plan.js';
 import { expandEvents } from '../events.js';
 
-export function autoRenew(data, today) {
+export function followShifts(data, today) {
   let busy = false;
-  const next = () => {
-    const args = [data.health.get(), today(), (d) => expandEvents(data.events.list(), d, d), data.settings.get()];
-    return renewPlan(...args) || fitPlan(...args);
-  };
+  const next = () => fitPlan(data.health.get(), today(), (d) => expandEvents(data.events.list(), d, d), data.settings.get());
   return async function check() {
     if (busy || !next()) return;
     busy = true;

@@ -1,5 +1,5 @@
 // Entry point: sign-in gate → start screen (#hub) → tools (#jp…, #kanji…, #schedule…, #money…, #health…).
-import { autoRenew } from './health/renew.js';
+import { followShifts } from './health/follow.js';
 import { createData } from './data.js';
 import { FIREBASE_CONFIG } from './firebase-config.js';
 import { mountKanji, routeKanji } from './app.js';
@@ -90,10 +90,10 @@ function hub() {
 
 const LEGACY = { home: 'kanji', add: 'kanji/add', chapter: 'kanji/chapter', study: 'kanji/study' };
 
-let renew = null;
+let follow = null;
 async function route() {
   if (!user) return;
-  (renew ??= autoRenew(data, todayTokyo))();
+  (follow ??= followShifts(data, todayTokyo))();
   const parts = location.hash.slice(1).split('/');
   if (LEGACY[parts[0]]) { location.replace('#' + [LEGACY[parts[0]], ...parts.slice(1)].join('/')); return; }
   window.scrollTo(0, 0);
@@ -142,5 +142,5 @@ data.onError((msg) => (msg === 'not-allowed' ? notAllowed() : msg === 'load-fail
 const onHub = () => { if (user && ['', '#hub'].includes(location.hash)) hub(); };
 for (const store of [data.events, data.settings, data.money, data.jp, data.health]) store.onChange(onHub);
 window.addEventListener('hashchange', route);
-document.addEventListener('visibilitychange', () => { if (user && !document.hidden) renew?.(); });
+document.addEventListener('visibilitychange', () => { if (user && !document.hidden) follow?.(); });
 app.innerHTML = '<p class="muted center" style="margin-top:40px">Loading…</p>';
