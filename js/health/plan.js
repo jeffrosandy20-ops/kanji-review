@@ -142,19 +142,59 @@ function leftBefore(h, from) {
 // A new plan for these dates. Dinners before them stay; anything later is replaced.
 export function startPlan(h, period, occOf, settings) {
   const past = Object.fromEntries(Object.entries(h.main.plan).filter(([d]) => d < period.from));
-  return { ...h.main, plan: { ...past, ...planWeek(h, period.from, occOf, settings, leftBefore(h, period.from), period.days) }, period, got: {} };
+  const plan = planWeek(h, period.from, occOf, settings, leftBefore(h, period.from), period.days);
+  const near = (d) => d < period.from && d >= addDays(period.from, -21);
+  const rooms = Object.fromEntries([...Object.entries(h.main.rooms || {}).filter(([d]) => near(d)), ...Object.keys(plan).map(d => [d, dinnerRoom(occOf(d), settings).min])]);
+  return { ...h.main, plan: { ...past, ...plan }, period, rooms, changed: [], spare: [], got: {} };
+}
+
+export function erasePlan(h, today) {
+  const { period, rooms, changed, spare, ...main } = h.main;
+  return { ...main, plan: Object.fromEntries(Object.entries(main.plan).filter(([d]) => d < today)), got: {} };
+}
+
+// Shifts and classes changed after planning: only the days whose cooking time changed are looked at again.
+// Dinners that lose their day are used first for days that need one, so the shopping stays the same if it can.
+export function fitPlan(h, today, occOf, settings) {
+  const { period, rooms } = h.main;
+  if (!period || !rooms) return null;
+  const now = (d) => dinnerRoom(occOf(d), settings).min; // 0 = staff meal
+  const moved = Object.keys(rooms).filter(d => d >= today && h.main.plan[d] && now(d) !== rooms[d] && !(h.main.plan[d].r && eaten(h.days[d], h.main.plan[d].r))).sort();
+  if (!moved.length) return null;
+  let plan = { ...h.main.plan }, spare = [...(h.main.spare || [])];
+  const open = new Set();
+  for (const d of moved) {
+    const x = plan[d], room = now(d);
+    if (x.t === 'cook' && recipe(h.main, x.r) && recipe(h.main, x.r).min > room) {
+      spare.push(x.r); open.add(d);
+      for (const [k, y] of Object.entries(plan)) if (y.t === 'left' && y.r === x.r && k > d && k <= addDays(d, 2)) { plan[k] = { t: 'none' }; open.add(k); }
+    } else if (x.t === 'staff' || x.t === 'none') open.add(d);
+    if (!room) { plan[d] = { t: 'staff' }; open.delete(d); } else if (open.has(d)) plan[d] = { t: 'none' };
+  }
+  for (const d of [...open].sort()) {
+    if (plan[d].t !== 'none' || !now(d)) continue;
+    const at = (day) => ({ ...h, main: { ...h.main, plan: day } });
+    const id = spare.find(i => { const r = recipe(h.main, i); return r && r.min <= now(d) && keeps(r, inPlan(h, d)); });
+    if (!id) { plan = swapDinner(at(plan), d, occOf(d), settings); continue; }
+    spare.splice(spare.indexOf(id), 1); plan[d] = { t: 'cook', r: id };
+    let n = recipe(h.main, id).serves - 1;
+    for (const k of [addDays(d, 1), addDays(d, 2)]) if (n > 0 && open.has(k) && plan[k].t === 'none' && now(k)) { plan[k] = { t: 'left', r: id }; n--; }
+  }
+  const touched = Object.keys(plan).filter(d => JSON.stringify(plan[d]) !== JSON.stringify(h.main.plan[d]));
+  const changed = [...new Set([...(h.main.changed || []), ...touched])].filter(d => d >= today).sort();
+  return { ...h.main, plan, spare, changed, rooms: { ...rooms, ...Object.fromEntries(moved.map(d => [d, now(d)])) } };
 }
 
 // The next plan, from two days before this one ends so there is time to shop; null when there is nothing to do.
 // Picking single recipes is not a plan, so it never starts one.
 export function renewPlan(h, today, occOf, settings) {
-  const { plan, period } = h.main;
-  const end = period ? lastDay(period) : Object.keys(plan).sort().at(-1);
-  if (!end || today < addDays(end, period ? -2 : 1)) return null;
-  if (!period && !Array.from({ length: 7 }, (_, i) => addDays(end, -i)).every(d => plan[d])) return null;
+  const { period } = h.main;
+  if (!period) return null;
+  const end = lastDay(period);
+  if (today < addDays(end, -2)) return null;
   const from = today > end ? today : addDays(end, 1);
-  let next = { from, days: period?.days };
-  if (!period || period.half) { next = half(from); if (next.days < 5) next = half(from, halfEnd(addDays(lastDay(next), 1))); }
+  let next = { from, days: period.days };
+  if (period.half) { next = half(from); if (next.days < 5) next = half(from, halfEnd(addDays(lastDay(next), 1))); }
   return startPlan(h, next, occOf, settings);
 }
 
@@ -214,13 +254,20 @@ export function dryRice(g) {
   return { dry, water: Math.round(dry * 1.4 / 10) * 10 };
 }
 
+// How much of something was ticked off: "pork@580". Older ticks have no amount and count as enough.
+export function bought(got, id) {
+  return Math.max(0, ...Object.keys(got).map(k => (k === id ? Infinity : k.startsWith(`${id}@`) ? Number(k.slice(id.length + 1)) || 0 : 0)));
+}
+
 export function shoppingList(h, today, occOf, settings) {
-  const need = {}, own = [], before = [], bags = {}, chop = new Set(), start = h.main.period?.from;
+  const need = {}, total = {}, own = [], before = [], bags = {}, chop = new Set(), start = h.main.period?.from;
   for (const [d, x] of Object.entries(h.main.plan).sort()) {
-    if (d < today || x.t !== 'cook' || eaten(h.days[d], x.r)) continue;
+    if (x.t !== 'cook' || (d < today && !(start && d >= start))) continue;
     if (occOf && dinnerRoom(occOf(d), settings).staff) continue; // a shift was added later: you eat at work
-    if (start && d < start) { before.push({ d, r: x.r }); continue; } // bought on the trip before
+    if (start && d < start) { if (!eaten(h.days[d], x.r)) before.push({ d, r: x.r }); continue; } // bought on the trip before
     const r = recipe(h.main, x.r);
+    for (const [id, g] of r?.ing || []) total[id] = (total[id] || 0) + g;   // everything this trip was for, cooked or not
+    if (d < today || eaten(h.days[d], x.r)) continue;
     if (r?.own) own.push(...r.lines);
     for (const [id, g] of r?.ing || []) {
       need[id] = (need[id] || 0) + g;
@@ -228,7 +275,7 @@ export function shoppingList(h, today, occOf, settings) {
       if (inPlan(h, d) > CHOP[id]) chop.add(id);
     }
   }
-  const all = Object.entries(need).map(([id, g]) => ({ id, name: ING[id].name, jp: ING[id].jp, section: ING[id].section, text: amount(ING[id], g), yen: ING[id].yen * (ING[id].piece ? Math.max(1, Math.ceil(g / ING[id].piece - 0.05)) * ING[id].piece : g) / 100 }));
+  const all = Object.entries(need).map(([id, g]) => ({ id, name: ING[id].name, jp: ING[id].jp, section: ING[id].section, total: total[id], text: amount(ING[id], g), yen: ING[id].yen * (ING[id].piece ? Math.max(1, Math.ceil(g / ING[id].piece - 0.05)) * ING[id].piece : g) / 100 }));
   const items = all.filter(i => i.section !== 'home');
   const freeze = Object.entries(bags).map(([id, b]) => ({ id, name: ING[id].name, bags: b }));
   return { items, rice: dryRice(need.rice || 0).dry, before, freeze, chop: [...chop].map(id => ING[id].name), home: all.filter(i => i.section === 'home'), own, yen: Math.round(items.reduce((t, i) => t + i.yen, 0) / 100) * 100 };

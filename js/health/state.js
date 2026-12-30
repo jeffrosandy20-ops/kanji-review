@@ -65,6 +65,9 @@ export function cleanHealth(raw) {
   for (const [k, v] of Object.entries(isObj(m.got) ? m.got : {})) if (v === true) main.got[k.slice(0, 300)] = true;
   const pd = m.period; // the dates of the current dinner plan
   if (isObj(pd) && isDate(pd.from) && Number.isInteger(pd.days) && pd.days >= 1 && pd.days <= 35) main.period = { from: pd.from, days: pd.days, ...(pd.half === true ? { half: true } : {}) };
+  if (isObj(m.rooms)) main.rooms = Object.fromEntries(Object.entries(m.rooms).filter(([d, x]) => isDate(d) && num(x, 0, 60) !== null)); // cooking time each day had when it was planned
+  if (Array.isArray(m.changed)) main.changed = m.changed.filter(d => typeof d === 'string' && isDate(d));
+  if (Array.isArray(m.spare)) main.spare = m.spare.filter(x => typeof x === 'string' && ID.test(x)).slice(0, 30);
   const days = {};
   for (const [d, x] of Object.entries(isObj(src.days) ? src.days : {})) { const c = isDate(d) ? cleanDay(x) : null; if (c) days[d] = c; }
   return { main, days };

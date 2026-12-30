@@ -1,10 +1,13 @@
-// Starts the next week of dinners when the last one has ended. Runs whenever the site is opened or used.
-import { renewPlan } from './plan.js';
+// Makes the next dinner plan when one is about to end, and follows shifts that changed after planning. Runs whenever the site is opened or used.
+import { renewPlan, fitPlan } from './plan.js';
 import { expandEvents } from '../events.js';
 
 export function autoRenew(data, today) {
   let busy = false;
-  const next = () => renewPlan(data.health.get(), today(), (d) => expandEvents(data.events.list(), d, d), data.settings.get());
+  const next = () => {
+    const args = [data.health.get(), today(), (d) => expandEvents(data.events.list(), d, d), data.settings.get()];
+    return renewPlan(...args) || fitPlan(...args);
+  };
   return async function check() {
     if (busy || !next()) return;
     busy = true;
