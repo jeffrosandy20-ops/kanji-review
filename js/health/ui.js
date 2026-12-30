@@ -4,7 +4,7 @@
 //  #health/shop       shopping list                           #health/week      dinners + how the week went
 //  #health/settings   your details and wake-up time
 import { FOODS, ING, SECTIONS, SIZES } from './foods.js';
-import { clock, hours, bedDate, tonightDate, eatDate, sleepMin, tonight, needs, staffMeals, dayTotals, allRecipes, recipe, dinnerRoom, planWeek, swapDinner, setDinner, dinnerOn, eaten, shoppingList, weekLook, sleepFeel, measure, dryRice } from './plan.js';
+import { clock, hours, bedDate, tonightDate, eatDate, sleepMin, fellAsleep, GOOD_NIGHTS, LATE_OK, tonight, needs, staffMeals, dayTotals, allRecipes, recipe, dinnerRoom, planWeek, swapDinner, setDinner, dinnerOn, eaten, shoppingList, weekLook, sleepFeel, measure, dryRice } from './plan.js';
 import { expandEvents, parseTime, newId } from '../events.js';
 import { addDays, parseDate, toMin } from '../pay.js';
 import { planChain } from '../money.js';
@@ -16,6 +16,8 @@ const nowMin = () => toMin(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/To
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const dayLabel = (d) => (d === today() ? 'Today' : d === addDays(today(), 1) ? 'Tomorrow' : `${DOW[parseDate(d).getUTCDay()]} ${Number(d.slice(8))}`);
 const yen = (n) => '¥' + Math.round(n).toLocaleString('en-US');
+const WAITS = [[15, '15 min or less'], [30, '30 min'], [60, '1 hour'], [90, '1½ hours'], [120, '2 hours'], [180, '3 hours']];
+const AGO = [[15, '15 min ago'], [30, '30 min ago'], [60, '1 hour ago'], [120, '2 hours ago']];
 const FEEL = ['Very tired', 'Tired', 'Okay', 'Good', 'Great'];
 const kcal = (x) => (x === null || x === undefined ? 'calories not known' : `about ${x} kcal`);
 const veg = (v) => v === 0 ? 'add a vegetable' : `${v} handful${v === 1 ? '' : 's'} of veg`;
@@ -82,18 +84,21 @@ function sleepCard() {
   ];
   const feel = `<p class="small" style="margin-bottom:6px">How do you feel?</p><div class="feel">${FEEL.map((f, i) => `<button type="button" data-feel="${i + 1}" class="${day.feel === i + 1 ? 'primary' : ''}">${f}</button>`).join('')}</div>`;
   return `<section class="card"><h2>Sleep</h2>
-    ${morning && !day.up ? `<button type="button" id="up" class="primary block">I'm up</button><p class="muted small">Take the blanket with you if it's cold. Standing up is the only job.</p>` : ''}
-    ${day.up ? `<p>${slept ? `You slept about <b>${hours(slept)}</b> (${day.bed} to ${day.up}).` : `Up at <b>${day.up}</b>.${day.bed ? '' : ' Bedtime not saved.'}`}</p>${feel}` : ''}
-    <div class="tonight"><b>Tonight: asleep by ${clock(night.sleep)}</b>
+    ${morning && !day.up ? `<button type="button" id="up" class="primary block">I'm up</button><p class="muted small">Take the blanket with you if it's cold. Standing up is the only job.</p>
+      <p class="small" style="margin-bottom:6px">Already up for a while? I woke up:</p><div class="chips">${AGO.map(([m, l]) => `<button type="button" data-ago="${m}">${l}</button>`).join('')}</div>` : ''}
+    ${day.up ? `<p>${slept && day.asleep ? `You slept about <b>${hours(slept)}</b> (${day.asleep} to ${day.up}).` : `Woke up at <b>${day.up}</b>.`}</p>
+      ${day.asleep ? '' : day.bed ? `<p class="small" style="margin-bottom:6px"><b>How long did it take to fall asleep?</b> You went to bed at ${day.bed}. A guess is fine.</p><div class="feel">${WAITS.map(([m, l]) => `<button type="button" data-wait="${m}">${l}</button>`).join('')}</div>` : '<p class="muted small">Bedtime not saved. You can type when you fell asleep below.</p>'}${feel}` : ''}
+    <div class="tonight"><b>Tonight: go to bed at ${clock(night.sleep)}, not earlier</b>
       <div class="muted small">Get ready at ${clock(night.ready)} · up at ${clock(night.wake)}${night.why ? ` because of ${esc(night.why.title || 'work')} at ${night.why.start}` : ''}</div>
-      ${night.step ? `<div class="muted small">The goal is ${clock(night.goal)}. You get there in small steps.</div>` : ''}</div>
+      ${night.step ? `<div class="muted small">Asleep by ${clock(night.sleep + LATE_OK)} is a good night. After ${GOOD_NIGHTS} good nights (${night.good} so far), bedtime moves to ${clock(night.next)}. If not, it stays at ${clock(night.sleep)}.</div>` : ''}</div>
+    <p class="small"><b>Still awake after about 20 minutes?</b> Get up and do something boring in dim light, without your phone. Go back when your eyes feel heavy.</p>
     ${inBed ? `<p class="good">✓ Good night. Went to bed at ${inBed}. <button type="button" id="unbed" class="link">Undo</button></p>` : `<button type="button" id="bed" class="block ${n >= 1200 || n < 300 ? 'primary' : ''}">I'm going to bed</button>`}
     <details id="d-prep"><summary>Before bed: make the morning easier (${prep.length}/${checks.length})</summary>
       ${checks.map(([id, text]) => `<label class="check"><input type="checkbox" data-prep="${id}" ${prep.includes(id) ? 'checked' : ''}> ${text}</label>`).join('')}
       <p class="muted small">Only use a timer with an air conditioner, never a kerosene or small electric heater.</p></details>
-    <details id="d-times"><summary>Forgot to tap? Type last night's times</summary>
-      <form id="times" class="two"><div><label for="tb">Fell asleep</label><input id="tb" inputmode="decimal" autocomplete="off" placeholder="00:15" value="${day.bed || ''}"></div>
-      <div><label for="tu">Got up</label><input id="tu" inputmode="decimal" autocomplete="off" placeholder="07:45" value="${day.up || ''}"></div>
+    <details id="d-times"><summary>Forgot to tap, or a time is wrong? Type last night's times</summary>
+      <form id="times" class="two"><div><label for="tb">Fell asleep</label><input id="tb" inputmode="decimal" autocomplete="off" placeholder="01:00" value="${day.asleep || ''}"></div>
+      <div><label for="tu">Woke up</label><input id="tu" inputmode="decimal" autocomplete="off" placeholder="07:45" value="${day.up || ''}"></div>
       <button class="block" style="grid-column:1/-1">Save times</button></form><p id="terr" class="err small" role="alert"></p></details>
   </section>`;
 }
@@ -101,16 +106,18 @@ function sleepCard() {
 function wireSleep() {
   const t = today(), n = nowMin(), night = tonightDate(t, n);
   on('#up', () => changeDay(t, d => { d.up = clock(nowMin()); }));
-  on('#bed', () => { changeDay(bedDate(today(), nowMin()), d => { d.bed = clock(nowMin()); }); toast('Good night'); });
-  on('#unbed', () => changeDay(night, d => { delete d.bed; }));
+  on('#bed', () => { changeDay(bedDate(today(), nowMin()), d => { d.bed = clock(nowMin()); delete d.asleep; }); toast('Good night'); });
+  on('#unbed', () => changeDay(night, d => { delete d.bed; delete d.asleep; }));
+  on('[data-ago]', (e) => changeDay(t, d => { d.up = clock(nowMin() - Number(e.dataset.ago)); }));
+  on('[data-wait]', (e) => changeDay(t, d => { d.asleep = fellAsleep(d.bed, Number(e.dataset.wait)); }));
   on('[data-feel]', (e) => changeDay(t, d => { d.feel = Number(e.dataset.feel); }));
   on('[data-prep]', (e) => changeDay(night, d => { d.prep = (d.prep || []).filter(x => x !== e.dataset.prep); if (e.checked) d.prep.push(e.dataset.prep); }), 'change');
   on('#times', (e, ev) => {
     ev.preventDefault();
     const b = $('#tb').value.trim(), u = $('#tu').value.trim(), pb = parseTime(b), pu = parseTime(u);
     if ((b && !pb) || (u && !pu)) { $('#terr').textContent = 'Type times like 00:15 or 7:45.'; return; }
-    if (pb && pu && sleepMin({ bed: pb, up: pu }) === null) { $('#terr').textContent = 'Those times don\'t make one night. Check them again.'; return; }
-    changeDay(t, d => { if (pb) d.bed = pb; else delete d.bed; if (pu) d.up = pu; else delete d.up; });
+    if (pb && pu && sleepMin({ asleep: pb, up: pu }) === null) { $('#terr').textContent = 'Those times don\'t make one night. Check them again.'; return; }
+    changeDay(t, d => { if (pb) d.asleep = pb; else delete d.asleep; if (pu) d.up = pu; else delete d.up; });
     toast('Saved');
   }, 'submit');
 }

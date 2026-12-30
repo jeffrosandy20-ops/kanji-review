@@ -15,10 +15,13 @@ export const tonightDate = (today, now) => (now >= 300 ? addDays(today, 1) : tod
 export const eatDate = (today, now) => (now < 240 ? addDays(today, -1) : today);
 
 export function sleepMin(day) {
-  if (!day?.bed || !day?.up) return null;
-  const m = (toMin(day.up) - toMin(day.bed) + 1440) % 1440;
+  const from = day?.asleep || day?.bed;
+  if (!from || !day?.up) return null;
+  const m = (toMin(day.up) - toMin(from) + 1440) % 1440;
   return m >= 60 && m <= 960 ? m : null;
 }
+
+export const fellAsleep = (bed, wait) => clock(toMin(bed) + wait);
 
 const GET_READY = 75; // from waking up to a class or shift starting
 export function wakePlan(occ, main) {
@@ -27,16 +30,26 @@ export function wakePlan(occ, main) {
   return first && toMin(first.start) - GET_READY < usual ? { wake: Math.max(0, toMin(first.start) - GET_READY), why: first } : { wake: usual, why: null };
 }
 
+// Bedtime starts at 1:00. After 3 good nights out of the last 5 it moves 15 minutes earlier, until the goal.
+// Late nights never move it. Only nights with a real "fell asleep" time count, not the bedtime button.
+const FIRST_BED = sinceNoon(60), STEP = 15;
+export const GOOD_NIGHTS = 3, LATE_OK = 20; // up to 20 minutes after bedtime is still a good night
+function bedStep(h, before, goal) {
+  let bed = Math.max(goal, FIRST_BED), last = [];
+  for (const d of Object.keys(h.days).filter(d => d < before && h.days[d]?.asleep).sort()) {
+    last = [...last, sinceNoon(toMin(h.days[d].asleep)) <= bed + LATE_OK].slice(-5);
+    if (bed > goal && last.filter(Boolean).length >= GOOD_NIGHTS) { bed = Math.max(goal, bed - STEP); last = []; }
+  }
+  return { bed, good: last.filter(Boolean).length };
+}
+
 export function tonight(h, today, now, occ) {
   const date = tonightDate(today, now);
   const { wake, why } = wakePlan(occ, h.main);
-  const goal = sinceNoon(wake - h.main.sleepMin + 1440);
-  const recent = Object.keys(h.days).filter(d => d < date && d >= addDays(date, -10) && h.days[d]?.bed).sort().slice(-5);
-  const usual = avg(recent.map(d => sinceNoon(toMin(h.days[d].bed))));
-  // Late nights: 25 minutes earlier than usual, until the goal is reached.
-  const target = usual !== null && usual > goal + 20 ? Math.max(goal, Math.floor((usual - 25) / 5) * 5) : goal;
+  const goal = sinceNoon(toMin(h.main.wake) - h.main.sleepMin + 1440);
+  const { bed, good } = bedStep(h, date, goal);
   const back = (x) => (x + 720) % 1440;
-  return { date, wake, why, goal: back(goal), sleep: back(target), ready: back(target - 30), step: target !== goal };
+  return { date, wake, why, goal: back(goal), sleep: back(bed), ready: back(bed - 30), next: back(Math.max(goal, bed - STEP)), good, step: bed !== goal };
 }
 
 // ---------- food ----------
@@ -184,7 +197,7 @@ export function weekLook(h, today, occOf, settings) {
   const dates = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6));
   const days = dates.map(d => h.days[d] || {});
   const nights = days.map(sleepMin).filter(x => x !== null);
-  const beds = days.filter(d => d.bed).map(d => sinceNoon(toMin(d.bed)));
+  const beds = days.map(d => d.asleep || d.bed).filter(Boolean).map(x => sinceNoon(toMin(x)));
   const food = days.map((d, i) => ({ own: d.meals?.length || 0, t: dayTotals([...(d.meals || []), ...staffMeals(occOf(dates[i]), settings, d)]) })).filter(x => x.own);
   const n = needs(h.main.profile);
   const w = {
@@ -195,8 +208,8 @@ export function weekLook(h, today, occOf, settings) {
   };
   const tip = (id, text) => ({ id, text });
   w.tip = w.nights < 2 && w.foodDays < 2 ? tip('start', 'Just tap "I\'m going to bed" and "I\'m up" for a few days. That is enough to begin.')
-    : w.nights >= 2 && w.sleep < 420 ? tip('sleep', 'Follow the bedtime on the Today screen. More sleep comes before everything else.')
-    : w.nights >= 3 && w.spread > 90 ? tip('steady', 'Try to go to bed at about the same time each night.')
+    : w.nights >= 2 && w.sleep < 420 ? tip('sleep', 'Go to bed at the time on the Today screen, not earlier, and get up at the same time every day.')
+    : w.nights >= 3 && w.spread > 90 ? tip('steady', 'Try to fall asleep at about the same time each night.')
     : w.foodDays >= 2 && w.v < 3 ? tip('veg', 'Add one vegetable or fruit a day. Frozen spinach or a banana counts.')
     : w.foodDays >= 2 && n && w.p < n.p * 0.8 ? tip('protein', 'Add one egg, natto or some tofu to a meal each day.')
     : w.foodDays >= 2 && !w.cooked ? tip('cook', 'Cook one easy 10-minute dinner this week.')
@@ -219,6 +232,6 @@ export function healthSteps(h, today, now, occOf, settings) {
   if (dinner.r && (now >= 960 || now < 240) && !eaten(h.days[day], dinner.r)) out.push({ id: 'dinner', icon: '🍳', title: `Dinner: ${recipe(h.main, dinner.r).name}`, text: dinner.t === 'left' ? 'Already cooked. Just heat it well.' : `About ${recipe(h.main, dinner.r).min} minutes`, href: `#health/cook/${dinner.r}` });
   const t = tonight(h, today, now, occOf(tonightDate(today, now)));
   const until = sinceNoon(t.ready) - sinceNoon(now);
-  if ((now >= 1200 || now < 300) && until <= 60 && !h.days[t.date]?.bed) out.push({ id: 'bed', icon: '🌙', title: `Get ready for bed at ${clock(t.ready)}`, text: `Asleep by ${clock(t.sleep)}, up at ${clock(t.wake)}`, href: '#health' });
+  if ((now >= 1200 || now < 300) && until <= 60 && !h.days[t.date]?.bed) out.push({ id: 'bed', icon: '🌙', title: `Get ready for bed at ${clock(t.ready)}`, text: `In bed at ${clock(t.sleep)}, up at ${clock(t.wake)}`, href: '#health' });
   return out;
 }

@@ -36,7 +36,7 @@ export function cleanOwn(r) {
 function cleanDay(d) {
   if (!isObj(d)) return null;
   const out = {};
-  for (const k of ['bed', 'up']) if (time(d[k])) out[k] = d[k];
+  for (const k of ['bed', 'asleep', 'up']) if (time(d[k])) out[k] = d[k];
   if ([1, 2, 3, 4, 5].includes(d.feel)) out.feel = d.feel;
   for (const k of ['bike', 'noStaff']) if (d[k] === true) out[k] = true;
   const meals = (Array.isArray(d.meals) ? d.meals : []).filter(m => isObj(m) && ID.test(m.id ?? '') && str(m.n))

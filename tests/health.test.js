@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ING, RECIPES, FOODS, SECTIONS, nutrition } from '../js/health/foods.js';
 import { cleanHealth, emptyHealth, healthDocs, healthFromDocs } from '../js/health/state.js';
-import { measure, dryRice, spoon, bedDate, eatDate, sleepMin, wakePlan, tonight, needs, staffMeals, dayTotals, dinnerRoom, planWeek, swapDinner, dinnerOn, shoppingList, weekLook, amount, renewPlan } from '../js/health/plan.js';
+import { measure, dryRice, spoon, bedDate, eatDate, sleepMin, fellAsleep, wakePlan, tonight, needs, staffMeals, dayTotals, dinnerRoom, planWeek, swapDinner, dinnerOn, shoppingList, weekLook, amount, renewPlan } from '../js/health/plan.js';
 import { nextSteps, backLink } from '../js/next.js';
 import { withDefaults, withMoneyDefaults } from '../js/data.js';
 import { emptyJp } from '../js/jp/progress.js';
@@ -114,17 +114,30 @@ test('wake-up time: the usual one, or earlier when something starts early', () =
   assert.equal(early.wake, 405); assert.equal(early.why.title, 'Trip');
 });
 
-test('bedtime moves earlier in small steps, never past the goal', () => {
-  const h = emptyHealth();
-  assert.equal(tonight(h, D, 22 * 60, []).sleep, 15); // no data: straight to the goal
-  h.days = { '2030-03-02': { bed: '02:30' }, '2030-03-03': { bed: '02:00' }, '2030-03-04': { bed: '03:00' } };
-  const t = tonight(h, D, 22 * 60, []);
-  assert.equal(t.date, '2030-03-05'); assert.equal(t.sleep, 125); assert.equal(t.goal, 15); assert.ok(t.step);
-  h.days = { '2030-03-03': { bed: '00:25' }, '2030-03-04': { bed: '00:20' } };
-  assert.equal(tonight(h, D, 22 * 60, []).sleep, 15);
-  h.days = { '2030-03-04': { bed: '22:30' } };
-  assert.equal(tonight(h, D, 22 * 60, []).sleep, 15);
-  assert.equal(tonight(h, D, 60, []).date, D); // 1 a.m.: still this night
+test('bedtime starts at 1:00 and moves 15 minutes earlier only after 3 good nights', () => {
+  const at = (nights, main = {}) => { const h = emptyHealth(); Object.assign(h.main, main); nights.forEach((x, i) => { h.days[`2030-02-${String(i + 1).padStart(2, '0')}`] = typeof x === 'string' ? { asleep: x, up: '07:45' } : x; }); return tonight(h, D, 22 * 60, []); };
+  let t = at([]);
+  assert.equal(t.sleep, 60); assert.equal(t.ready, 30); assert.equal(t.goal, 15); assert.equal(t.good, 0); assert.ok(t.step); assert.equal(t.next, 45);
+  t = at(['01:00', '01:20']); assert.equal(t.sleep, 60); assert.equal(t.good, 2);
+  t = at(['01:00', '01:20', '00:40']); assert.equal(t.sleep, 45); assert.equal(t.good, 0);
+  assert.equal(at(['02:00', '03:00', '01:21', '02:30', '02:00', '02:00']).sleep, 60);   // late nights: it stays
+  assert.equal(at(['01:00', '02:00', '01:00', '02:00', '01:00']).sleep, 45);            // one late night doesn't start it over
+  assert.equal(at(['01:00', '03:00', '03:00', '03:00', '01:00', '01:00']).sleep, 60);   // only the last 5 nights count
+  assert.equal(at([...Array(3).fill('01:00'), ...Array(8).fill('03:00')]).sleep, 45);   // never moves later again
+  assert.equal(at(Array(20).fill('23:50')).sleep, 15); assert.equal(at(Array(20).fill('23:50')).step, false); // stops at the goal
+  assert.equal(at(Array(5).fill({ bed: '00:30', up: '07:45' })).sleep, 60);              // pressing the button is not falling asleep
+  assert.equal(at([], { wake: '10:00' }).sleep, 150);                                    // a later goal is never pulled earlier
+  assert.equal(tonight(emptyHealth(), D, 22 * 60, [ev({ start: '07:00' })]).sleep, 60);  // an early shift doesn't mean lying awake
+  assert.equal(tonight(emptyHealth(), D, 22 * 60, []).date, '2030-03-05');
+  assert.equal(tonight(emptyHealth(), D, 60, []).date, D); // 1 a.m.: still this night
+});
+
+test('sleep is counted from falling asleep, not from going to bed', () => {
+  assert.equal(sleepMin({ bed: '00:15', asleep: '01:15', up: '08:45' }), 450);
+  assert.equal(fellAsleep('23:30', 60), '00:30');
+  assert.equal(fellAsleep('00:15', 15), '00:30');
+  assert.deepEqual(cleanHealth({ days: { [D]: { bed: '00:15', asleep: '01:15', up: '08:45' } } }).days[D], { bed: '00:15', asleep: '01:15', up: '08:45' });
+  assert.deepEqual(cleanHealth({ days: { [D]: { asleep: '25:00' } } }).days, {});
 });
 
 test('daily needs: from height and weight; losing weight is gentle and has a floor', () => {
@@ -231,10 +244,10 @@ test('start screen: gentle, only what fits the hour', () => {
   assert.deepEqual(ids(h, 800), []);
   h.main.plan = { '2030-03-09': { t: 'cook', r: 'yakisoba' } };
   assert.deepEqual(ids(h, 1000), ['dinner']);
-  assert.deepEqual(ids(h, 1370), ['dinner', 'bed']);
+  assert.deepEqual(ids(h, 1415), ['dinner', 'bed']);
   h.days['2030-03-10'] = { bed: '23:00' };
   h.days['2030-03-09'] = { meals: [{ id: 'a', n: 'Y', kcal: 1, p: 1, v: 1, r: 'yakisoba' }] };
-  assert.deepEqual(ids(h, 1370), []);
+  assert.deepEqual(ids(h, 1415), []);
   assert.deepEqual(backLink(['health']), ['#hub', 'Menu']);
   assert.deepEqual(backLink(['health', 'cook', 'yakisoba']), ['#health/cook', 'Cook']);
   assert.deepEqual(backLink(['health', 'add']), ['#health', 'Health']);
