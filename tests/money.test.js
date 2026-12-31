@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_MONEY, floorK, splitK, planMonth, planChain, planMonthFor, workMonthFor, moneyNow, addSpend, activeSpends, fixBalances } from '../js/money.js';
+import { DEFAULT_MONEY, floorK, splitK, planMonth, planChain, planMonthFor, workMonthFor, moneyNow, addSpend, activeSpends, fixBalances, moveSteps, payHow } from '../js/money.js';
 
 // Made-up example settings (the owner's real numbers stay out of this public repo).
 const M = {
@@ -217,4 +217,40 @@ test('fixBalances: "already moved?" decides where the plan continues', () => {
   assert.equal(no.start.month, '2030-01');
   assert.equal(no.months['2030-01'].confirmed, undefined);
   assert.deepEqual(moneyNow(no, est).balances, vals);
+});
+
+// ---------- which bank, how much cash ----------
+const month1 = (over) => planMonth(base({ balances: { emergency: 300000, buffer: 0, nisa: 0, fun: 0 }, ...over }));
+const flow = (over) => moveSteps(month1(over), M.fixedCosts);
+
+test('payHow: rent is transferred, phone and internet are automatic, the rest is cash, and a choice wins', () => {
+  assert.deepEqual(M.fixedCosts.map(payHow), ['transfer', 'cash', 'auto', 'cash']);
+  assert.equal(payHow({ name: 'Electricity', how: 'auto' }), 'auto');
+  assert.equal(payHow({ name: 'x', how: 'nonsense' }), 'cash');
+});
+
+test('moveSteps: small pay — all of the allowance is pulled and part goes into the pay bank', () => {
+  const p = month1({ payYen: 45900, allowanceYen: 70200 }), s = moveSteps(p, M.fixedCosts);
+  assert.equal(s.pullAllowance, 70000);
+  assert.equal(s.deposit, 70000 - p.final.food - p.final.fun);
+  assert.ok(s.deposit > 0);
+  assert.equal(s.pullPay, 3000); // the two bills paid in cash
+  assert.deepEqual(s.transfers, [{ key: 'Rent', name: 'Rent', amount: 30050 }, { key: 'nisa', name: 'NISA', amount: p.final.nisa }]);
+  assert.deepEqual(s.auto.map(f => f.name), ['Phone']);
+});
+
+test('moveSteps: high pay — nothing to deposit, the extra for food and fun is pulled from the pay bank', () => {
+  const p = month1({ payYen: 150000, allowanceYen: 40000 }), s = moveSteps(p, M.fixedCosts);
+  assert.equal(s.deposit, 0);
+  assert.equal(s.pullPay, 3000 + p.final.food + p.final.fun - 40000);
+});
+
+test('moveSteps: the pay bank and the cash always come out exactly right', () => {
+  for (const payYen of [0, 20000, 50000, 80000, 200000]) for (const allowanceYen of [40000, 60000, 90000]) for (const foodLeft of [0, 4000]) for (const emergency of [0, 300000]) {
+    const p = planMonth(base({ payYen, allowanceYen, foodLeft, balances: { emergency, buffer: 0, nisa: 0, fun: 0 } }));
+    const s = moveSteps(p, M.fixedCosts);
+    const bank = floorK(payYen) + s.deposit - s.pullPay - s.transfers.reduce((t, x) => t + floorK(x.amount), 0) - s.auto.reduce((t, x) => t + floorK(x.amount), 0);
+    assert.equal(bank, p.final.buffer + p.final.emergency);
+    assert.equal(s.pullAllowance + p.leftovers - s.deposit + s.pullPay, s.keep.reduce((t, x) => t + x.amount, 0));
+  }
 });

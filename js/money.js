@@ -17,8 +17,10 @@ export const DEFAULT_MONEY = {
   bufferOverflow: { emergency: 50, nisa: 50 },
   emergencyOverflow: { nisa: 50, fun: 50 },
   accounts: { food: 'Cash', fun: 'Cash', emergency: 'Savings', nisa: 'Investment account', buffer: 'Savings' },
+  banks: { pay: '', allowance: '' }, // the owner's names for the two banks
+  transferInfo: {}, // {cost name or 'nisa': the owner's own note on where to transfer it}
   start: null, // {month:'YYYY-MM', emergency, buffer, nisa, fun, at?: ms when typed in}
-  months: {},  // {'YYYY-MM': {payActual?, allowanceActual?, foodLeft?, utilLeft?, funLeft?, confirmed?, payUsed?, allowanceUsed?}}
+  months: {},  // {'YYYY-MM': {payActual?, allowanceActual?, foodLeft?, utilLeft?, funLeft?, confirmed?, payUsed?, allowanceUsed?, moved?: {step: true}}}
   spends: [],  // money used from a saved pot: {id, at (ms), date, pot, amount, note, after: last confirmed month then, or ''}
 };
 export const SAVED_POTS = ['buffer', 'emergency', 'fun', 'nisa']; // pots that keep a balance
@@ -77,10 +79,32 @@ export function planMonth({ payYen, allowanceYen, foodLeft = 0, utilLeft = 0, fu
     fun: Math.max(0, balances.fun + floorK(funLeft) - (Number(funUsed) > 0 ? Number(funUsed) : 0)),
   };
   return {
-    incomeK, fixedK, remaining, tight, alloc, leftovers,
+    payK: floorK(payYen), allowanceK: floorK(allowanceYen), incomeK, fixedK, remaining, tight, alloc, leftovers,
     overflow: { bufferToEmergency, bufferToNisa, emergencyToNisa, emergencyToFun },
     final, after,
     warning: incomeK < fixedK ? `Income is ¥${(fixedK - incomeK).toLocaleString('en-US')} short of fixed costs.` : null,
+  };
+}
+
+// How a fixed cost is paid: by transfer, taken from the bank automatically, or in cash.
+export const HOWS = ['transfer', 'auto', 'cash'];
+export const payHow = (f) => (HOWS.includes(f.how) ? f.how : /rent/i.test(f.name) ? 'transfer' : /phone|internet/i.test(f.name) ? 'auto' : 'cash');
+
+// What to do at the banks. Work pay and allowance arrive in different banks. The whole
+// allowance is pulled as cash; food and fun stay cash, and the rest goes into the pay bank,
+// which pays the transfers and automatic bills and keeps the buffer and emergency money.
+export function moveSteps(plan, fixedCosts) {
+  const by = (how) => fixedCosts.filter(f => payHow(f) === how && f.amount > 0);
+  const bills = by('cash').map(f => ({ name: f.name, amount: floorK(f.amount) }));
+  const spare = plan.allowanceK + plan.leftovers - plan.final.food - plan.final.fun;
+  return {
+    pullAllowance: plan.allowanceK,
+    deposit: Math.max(0, spare),
+    pullPay: bills.reduce((t, b) => t + b.amount, 0) + Math.max(0, -spare),
+    transfers: [...by('transfer').map(f => ({ key: f.name, name: f.name, amount: f.amount })),
+      ...(plan.final.nisa ? [{ key: 'nisa', name: 'NISA', amount: plan.final.nisa }] : [])],
+    auto: by('auto'),
+    keep: [{ name: 'Food', amount: plan.final.food }, { name: 'Fun', amount: plan.final.fun }, ...bills].filter(x => x.amount),
   };
 }
 

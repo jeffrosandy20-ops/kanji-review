@@ -2,7 +2,7 @@
 //  #money[/<YYYY-MM>]   plan for a month (default: next month from the 15th)
 //  #money/setup         starting balances      #money/settings   split, caps, fixed costs…
 import { monthName } from './next.js';
-import { POTS, SAVED_POTS, fixBalances, activeSpends, addSpend, moneyNow, floorK, planChain, planMonthFor, workMonthFor, prevMonth } from './money.js';
+import { POTS, SAVED_POTS, moveSteps, payHow, fixBalances, activeSpends, addSpend, moneyNow, floorK, planChain, planMonthFor, workMonthFor, prevMonth } from './money.js';
 import { expandEvents, shiftsFrom } from './events.js';
 import { monthSummary, addDays } from './pay.js';
 import { todayTokyo } from './schedule.js';
@@ -129,11 +129,91 @@ function wireNowCard(redraw) {
   }));
 }
 
+// ---------- what to pull and transfer ----------
+let infoForm = null; // {key, text} while transfer details are being typed
+let bankForm = null; // {pay, allowance} while the bank names are being typed
+
+function moveCard(p, rec, m0, allowanceMissing) {
+  const title = '<h2>What to pull and transfer</h2>';
+  if (allowanceMissing) return `<section class="card">${title}<p class="muted">Type your allowance in yen above to see this.</p></section>`;
+  const s = moveSteps(p, m0.fixedCosts), done = rec.moved || {};
+  const set = m0.banks.pay && m0.banks.allowance;
+  const pay = esc(m0.banks.pay || 'your work pay bank'), alw = esc(m0.banks.allowance || 'your allowance bank');
+  let n = 0;
+  const step = (id, amount, text, sub = '') => {
+    const key = `${id}@${amount}`; // a changed amount needs a new tick
+    return `<label class="check buy ${done[key] ? 'gotit' : ''}"><input type="checkbox" data-move="${esc(key)}" ${done[key] ? 'checked' : ''}><span class="grow">${++n}. ${text}${sub ? `<br><span class="muted small">${sub}</span>` : ''}</span><b>${k(amount)}</b></label>`;
+  };
+  const info = (t) => {
+    if (infoForm?.key === t.key) return `<form class="form" data-infoform><label for="infotext">Where to transfer ${esc(t.name)}</label>
+      <textarea id="infotext" class="plain" maxlength="500" placeholder="Bank, branch, account number, name">${esc(infoForm.text)}</textarea>
+      <p class="muted small">Only you can see this. Don't type a PIN or password.</p>
+      <button class="primary block">Save</button><button type="button" data-infocancel class="block" style="margin-top:8px">Cancel</button></form>`;
+    const text = m0.transferInfo[t.key];
+    return text
+      ? `<details data-info="${esc(t.key)}"><summary>${esc(t.name)} transfer details</summary><p style="white-space:pre-wrap;user-select:text">${esc(text)}</p><button type="button" class="link" data-infoedit="${esc(t.key)}">Change</button></details>`
+      : `<button type="button" class="link" data-infoedit="${esc(t.key)}">+ Add ${esc(t.name)} transfer details</button>`;
+  };
+  const stays = [...s.auto.map(f => `${esc(f.name)} ${k(floorK(f.amount))} (taken automatically)`), ...(p.final.buffer ? [`buffer ${k(p.final.buffer)}`] : []), ...(p.final.emergency ? [`emergency fund ${k(p.final.emergency)}`] : [])];
+  const names = bankForm || !set ? `<form id="bankf" class="form">
+      <label for="bankpay">Which bank does your work pay go to?</label><input id="bankpay" autocomplete="off" maxlength="30" value="${esc((bankForm || m0.banks).pay)}">
+      <label for="bankalw">Which bank does your allowance go to?</label><input id="bankalw" autocomplete="off" maxlength="30" value="${esc((bankForm || m0.banks).allowance)}">
+      <button class="block">Save bank names</button></form>` : '';
+  return `<section class="card" id="movecard">${title}
+    ${names}
+    ${p.warning ? `<p class="bad small">${esc(p.warning)} Add it to ${pay} from your savings first.</p>` : ''}
+    ${s.pullAllowance ? step('pullA', s.pullAllowance, `Pull from <b>${alw}</b>`, "Only this month's allowance. Leave any emergency money there.") : ''}
+    ${s.deposit ? step('put', s.deposit, `Put cash into <b>${pay}</b>`, p.leftovers ? `Includes ${k(p.leftovers)} left from last month` : '') : ''}
+    ${s.pullPay ? step('pullP', s.pullPay, `Pull from <b>${pay}</b>`) : ''}
+    ${s.transfers.map(t => step(`tr-${t.key}`, t.amount, `Transfer <b>${esc(t.name)}</b> from ${pay}`) + info(t)).join('')}
+    ${s.keep.length ? `<h3>Cash you keep: ${k(s.keep.reduce((t, x) => t + x.amount, 0))}</h3><p>${s.keep.map(x => `${esc(x.name)} ${k(x.amount)}`).join(' · ')}</p>` : ''}
+    ${stays.length ? `<h3>Leave in ${pay}</h3><p>${stays.join(' · ')}</p>` : ''}
+    ${set && !bankForm ? '<button type="button" class="link" id="bankedit">Change bank names</button>' : ''}
+  </section>`;
+}
+
+function wireMoveCard(redraw, setRec, rec) {
+  const $ = (s) => app.querySelector(s);
+  app.querySelectorAll('[data-move]').forEach(el => el.addEventListener('change', () => {
+    const moved = { ...(rec.moved || {}) };
+    if (el.checked) moved[el.dataset.move] = true; else delete moved[el.dataset.move];
+    setRec({ moved });
+    redraw();
+  }));
+  app.querySelectorAll('[data-infoedit]').forEach(el => el.addEventListener('click', () => {
+    infoForm = { key: el.dataset.infoedit, text: money().transferInfo[el.dataset.infoedit] || '' };
+    redraw(); $('#infotext').focus();
+  }));
+  $('#infotext')?.addEventListener('input', (e) => { infoForm.text = e.target.value; });
+  $('[data-infocancel]')?.addEventListener('click', () => { infoForm = null; redraw(); });
+  $('[data-infoform]')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const transferInfo = { ...money().transferInfo }, text = infoForm.text.trim();
+    if (text) transferInfo[infoForm.key] = text; else delete transferInfo[infoForm.key];
+    infoForm = null;
+    save({ ...money(), transferInfo });
+    redraw(); toast('Saved');
+  });
+  $('#bankedit')?.addEventListener('click', () => { bankForm = { ...money().banks }; redraw(); $('#bankpay').focus(); });
+  for (const [id, key] of [['bankpay', 'pay'], ['bankalw', 'allowance']]) {
+    $('#' + id)?.addEventListener('input', (e) => { bankForm = { ...(bankForm || money().banks), [key]: e.target.value }; });
+  }
+  $('#bankf')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const b = { pay: $('#bankpay').value.trim(), allowance: $('#bankalw').value.trim() };
+    if (!b.pay || !b.allowance) { toast('Type both bank names'); return; }
+    bankForm = null;
+    save({ ...money(), banks: b });
+    redraw(); toast('Saved');
+  });
+}
+
 // ---------- plan screen ----------
 function renderPlan(monthParam) {
   const m0 = money();
   if (!m0.start) { renderSetup(); return; }
   const month = MONTH_RE.test(monthParam || '') ? monthParam : planMonthFor(todayTokyo());
+  const infoOpen = [...app.querySelectorAll('[data-info][open]')].map(d => d.dataset.info);
   const listOpen = !!app.querySelector('#uselist')?.open;
   const redraw = () => renderPlan(monthParam);
   const head = `${nav('plan', month)}
@@ -207,6 +287,8 @@ function renderPlan(monthParam) {
       ${o.emergencyToNisa + o.emergencyToFun ? `<p class="small muted">Emergency fund full (${k(caps.emergency)}): ${k(o.emergencyToNisa + o.emergencyToFun)} moved → ${k(o.emergencyToNisa)} NISA, ${k(o.emergencyToFun)} fun.</p>` : ''}
     </section>
 
+    ${moveCard(p, rec, m0, allowanceMissing)}
+
     <section class="card">
       <h2>What you'll have after that</h2>
       ${balRow('Emergency fund', b.emergency, a.emergency, caps.emergency, p.used.emergency)}
@@ -231,6 +313,8 @@ function renderPlan(monthParam) {
     for (const key of Object.keys(r)) if (r[key] === undefined) delete r[key];
     save({ ...cur, months: { ...cur.months, [month]: r } });
   };
+  wireMoveCard(redraw, setRec, rec);
+  app.querySelectorAll('[data-info]').forEach(d => { d.open = infoOpen.includes(d.dataset.info); });
   for (const id of ['payActual', 'allowanceActual', 'foodLeft', 'utilLeft', 'funLeft', 'funUsed']) {
     const el = app.querySelector('#' + id);
     if (!el) continue;
@@ -392,7 +476,7 @@ function renderSettings() {
       const amount = num(row.querySelector('.famt').value);
       if (!name && row.querySelector('.famt').value.trim() === '') continue;
       if (!name || !Number.isFinite(amount) || amount < 0) return err('Each fixed cost needs a name and an amount.');
-      fixedCosts.push({ name, amount });
+      fixedCosts.push({ name, amount, how: row.querySelector('.fhow').value });
     }
     const split = {};
     for (const which of ['normal', 'tight']) {
@@ -421,10 +505,12 @@ function renderSettings() {
   };
 }
 
-const fixedRow = (f, i) => `<div class="row fixedrow">
+const HOW_LABEL = { transfer: 'I transfer it from the bank', auto: 'The bank takes it automatically', cash: 'I pay it in cash' };
+const fixedRow = (f, i) => `<div class="row fixedrow" style="flex-wrap:wrap;margin-bottom:14px">
   <input class="fname grow" aria-label="Cost name" placeholder="Name" value="${esc(f.name)}">
   <input class="famt amt" aria-label="Amount" inputmode="numeric" placeholder="¥" value="${esc(f.amount)}" style="max-width:110px">
-  <button type="button" class="rmfixed link" aria-label="Remove cost ${i + 1}">✕</button></div>`;
+  <button type="button" class="rmfixed link" aria-label="Remove cost ${i + 1}">✕</button>
+  <select class="fhow" aria-label="How you pay it" style="flex:1 0 100%">${Object.entries(HOW_LABEL).map(([v, t]) => `<option value="${v}" ${payHow(f) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>`;
 
 let toastTimer;
 function toast(msg) {

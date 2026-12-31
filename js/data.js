@@ -79,6 +79,8 @@ export function withMoneyDefaults(m) {
     bufferOverflow: { ...DEFAULT_MONEY.bufferOverflow, ...obj(src.bufferOverflow) },
     emergencyOverflow: { ...DEFAULT_MONEY.emergencyOverflow, ...obj(src.emergencyOverflow) },
     accounts: { ...DEFAULT_MONEY.accounts, ...obj(src.accounts) },
+    banks: { ...DEFAULT_MONEY.banks, ...obj(src.banks) },
+    transferInfo: { ...obj(src.transferInfo) },
     start: src.start && typeof src.start === 'object' ? src.start : null,
     months: obj(src.months),
     spends: (Array.isArray(src.spends) ? src.spends : []).filter(s => s && typeof s === 'object' && typeof s.id === 'string'
