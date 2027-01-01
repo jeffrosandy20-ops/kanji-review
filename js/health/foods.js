@@ -209,3 +209,5 @@ export const SIZES = [
   { name: 'Big or oily meal', hint: 'large size, fried, or very full', kcal: 950, p: 32, v: 0 },
 ];
 export const STAFF_MEAL = { name: 'Staff meal (まかない)', kcal: 750, p: 28, v: 1 };
+// Half the rice: about 90-125 g of cooked rice left out.
+export const STAFF_HALF = { ...STAFF_MEAL, name: 'Staff meal (まかない), half rice', kcal: 600, p: 25, half: true };

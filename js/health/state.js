@@ -41,7 +41,7 @@ function cleanDay(d) {
   const out = {};
   for (const k of ['bed', 'asleep', 'up']) if (time(d[k])) out[k] = d[k];
   if ([1, 2, 3, 4, 5].includes(d.feel)) out.feel = d.feel;
-  for (const k of ['bike', 'noStaff', 'noMorning']) if (d[k] === true) out[k] = true;
+  for (const k of ['bike', 'noStaff', 'halfRice', 'noMorning']) if (d[k] === true) out[k] = true;
   const meals = (Array.isArray(d.meals) ? d.meals : []).filter(m => isObj(m) && ID.test(m.id ?? '') && str(m.n))
     .map(m => ({ id: m.id, n: str(m.n), kcal: num(m.kcal, 0, 9999), p: num(m.p, 0, 999) ?? 0, v: num(m.v, 0, 50) ?? 0, ...(ID.test(m.r ?? '') ? { r: m.r } : {}) }));
   if (meals.length) out.meals = meals;

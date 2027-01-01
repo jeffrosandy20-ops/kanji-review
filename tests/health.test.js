@@ -348,6 +348,15 @@ test('daily needs: from height and weight; losing weight is gentle and has a flo
   assert.equal(needs({ ...p, weight: 55, goal: 'lose' }, 2030).kcal, needs({ ...p, weight: 55 }, 2030).kcal); // already light
 });
 
+test('half rice at work: fewer calories that day only, kept when saved, counted in the week', () => {
+  const occ = [ev({ type: 'work', start: '17:00', end: '22:00' })], full = staffMeals(occ, settings, {})[0], half = staffMeals(occ, settings, { halfRice: true })[0];
+  assert.equal(full.kcal - half.kcal, 150); assert.ok(half.p < full.p && half.v === full.v); assert.ok(half.half && !full.half);
+  assert.equal(staffMeals(occ, settings, { halfRice: true, noStaff: true }).length, 0);
+  const h = emptyHealth(); h.days[D] = { halfRice: true }; assert.deepEqual(cleanHealth(h).days[D], { halfRice: true });
+  h.days[D].meals = [{ id: 'a', n: 'x', kcal: 500, p: 10, v: 1 }];
+  const wk = () => weekLook(h, D, (d) => (d === D ? occ : []), settings).kcal, less = wk(); delete h.days[D].halfRice; assert.equal(wk() - less, 150);
+});
+
 test('staff meals come from the schedule once the shift has started', () => {
   const occ = [ev({ type: 'work', title: '', start: '17:00', end: '21:30' }), ev({ type: 'work', start: '11:00', end: '14:00', ate: false })];
   assert.equal(staffMeals(occ, settings, {}, 16 * 60).length, 0);

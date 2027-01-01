@@ -1,6 +1,6 @@
 // Health rules: sleep steps, daily needs, dinners that fit the schedule, shopping, weekly look.
 // Pure. Clock times are minutes since midnight; `occ` = one day's events from the Schedule.
-import { ING, RECIPES, STAFF_MEAL, KEEP, FREEZE, CHOP } from './foods.js';
+import { ING, RECIPES, STAFF_MEAL, STAFF_HALF, KEEP, FREEZE, CHOP } from './foods.js';
 export { KEEP };
 import { addDays, toMin, jobFor } from '../pay.js';
 
@@ -65,7 +65,7 @@ export function needs(p, year = new Date().getFullYear()) {
 
 export function staffMeals(occ, settings, day, now = 1440) {
   if (day?.noStaff) return [];
-  return occ.filter(e => e.type === 'work' && e.ate !== false && jobFor(settings, e.job).meal > 0 && toMin(e.start) <= now).map(() => STAFF_MEAL);
+  return occ.filter(e => e.type === 'work' && e.ate !== false && jobFor(settings, e.job).meal > 0 && toMin(e.start) <= now).map(() => (day?.halfRice ? STAFF_HALF : STAFF_MEAL));
 }
 
 export function dayTotals(meals) {

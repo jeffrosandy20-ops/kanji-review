@@ -163,7 +163,8 @@ function todayScreen() {
       ${bar('Vegetables & fruit', t.v, 5, `${t.v} of 5 handfuls`)}
       ${need ? '' : '<p class="small"><a href="#health/settings">Add your height and weight</a> to see how much you need.</p>'}
       ${(day.meals || []).map(m => `<div class="row use"><span class="grow">${esc(m.n)}<br><span class="muted small">${kcal(m.kcal)}</span></span><button type="button" class="link" data-del="${esc(m.id)}" aria-label="Remove ${esc(m.n)}">Remove</button></div>`).join('')}
-      ${staff.map(m => `<div class="row use"><span class="grow">${m.name}<br><span class="muted small">about ${m.kcal} kcal · added from your Schedule</span></span><button type="button" class="link" id="nostaff">Didn't eat it</button></div>`).join('')}
+      ${staff.map(m => `<div class="row use"><span class="grow">${m.name}<br><span class="muted small">about ${m.kcal} kcal · added from your Schedule</span></span><button type="button" class="link" id="nostaff">Didn't eat it</button></div>
+        <button type="button" class="block" id="halfrice" style="margin-bottom:8px">${m.half ? 'I ate all the rice' : 'I ate half the rice'}</button>`).join('')}
       ${day.noStaff ? '<p class="muted small">Staff meal not counted today. <button type="button" class="link" id="yesstaff">Count it</button></p>' : ''}
       <a class="btn primary block" href="#health/add">Add what I ate</a>
       <p class="muted small">All numbers are rough. Over or under on one day is fine.</p></section>
@@ -178,6 +179,7 @@ function todayScreen() {
   on('#other', () => change(x => { x.main.plan = refill(x, swapDinner(x, d, occ(d), settings())); }));
   on('[data-del]', (e) => changeDay(d, x => { x.meals = x.meals.filter(m => m.id !== e.dataset.del); }));
   on('#nostaff', () => changeDay(d, x => { x.noStaff = true; }));
+  on('#halfrice', () => changeDay(d, x => { if (x.halfRice) delete x.halfRice; else x.halfRice = true; }));
   on('#yesstaff', () => changeDay(d, x => { delete x.noStaff; }));
   on('#bike', (e) => changeDay(d, x => { if (e.checked) x.bike = true; else delete x.bike; }), 'change');
 }
