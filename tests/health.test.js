@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ING, RECIPES, FOODS, SECTIONS, nutrition } from '../js/health/foods.js';
 import { cleanHealth, emptyHealth, healthDocs, healthFromDocs } from '../js/health/state.js';
-import { measure, dryRice, spoon, bedDate, eatDate, sleepMin, fellAsleep, wakePlan, tonight, needs, staffMeals, dayTotals, dinnerRoom, planWeek, swapDinner, dinnerOn, shoppingList, weekLook, amount, startPlan, useUp, lastTrip, planMornings, addMornings, swapMorning, erasePlan, fitPlan, bought, periods, thaw, healthSteps, KEEP } from '../js/health/plan.js';
+import { measure, dryRice, spoon, bedDate, eatDate, sleepMin, fellAsleep, wakePlan, tonight, needs, staffMeals, dayTotals, dinnerRoom, planWeek, swapDinner, dinnerOn, shoppingList, weekLook, amount, startPlan, useUp, lastTrip, planMornings, addMornings, swapMorning, erasePlan, fitPlan, bought, periods, thaw, healthSteps, shopStarted, KEEP } from '../js/health/plan.js';
 import { nextSteps, backLink } from '../js/next.js';
 import { withDefaults, withMoneyDefaults } from '../js/data.js';
 import { emptyJp } from '../js/jp/progress.js';
@@ -204,6 +204,17 @@ test('erasing a plan clears it from today on, and nothing plans itself again', (
   assert.deepEqual(Object.keys(h.main.plan).sort().at(-1), '2030-03-08');
   assert.equal(h.main.period, undefined); assert.deepEqual(h.main.got, {});
   for (const d of ['2030-03-09', '2030-03-14', '2030-04-01']) { assert.equal(fitPlan(h, d, none, settings), null); }
+});
+
+test('staples stay ticked when a plan is erased or renewed, fresh food starts again', () => {
+  const h = planned('2030-03-01', 15, { half: true }), ticks = { rice: true, soy: true, salt: true, pepper: true };
+  h.main.got = { ...ticks, 'pork@100': true, onion: true, 'own:soy': true };
+  h.main = erasePlan(h, '2030-03-01'); assert.deepEqual(h.main.got, ticks);
+  h.main = startPlan(h, { from: '2030-03-01', days: 15, half: true }, none, settings); assert.deepEqual(h.main.got, ticks);
+  const l = shoppingList(h, '2030-03-01', none, settings);
+  assert.ok(l.home.every(i => i.id in ticks || !h.main.got[i.id])); assert.ok(l.home.some(i => h.main.got[i.id]));
+  assert.equal(shopStarted(h.main.got), false); // only staples: the new list still says it is ready
+  assert.equal(shopStarted({ ...ticks, 'pork@100': true }), true);
 });
 
 test('shifts that change after planning: the plan follows, keeping what was bought', () => {

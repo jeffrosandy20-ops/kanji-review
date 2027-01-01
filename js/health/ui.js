@@ -5,7 +5,7 @@
 //  #health/shop       shopping list                           #health/week      dinners + how the week went
 //  #health/settings   your details and wake-up time
 import { FOODS, ING, SECTIONS, SIZES } from './foods.js';
-import { clock, hours, bedDate, tonightDate, eatDate, sleepMin, fellAsleep, GOOD_NIGHTS, LATE_OK, tonight, needs, staffMeals, dayTotals, allRecipes, recipe, dinnerRoom, startPlan, useUp, lastTrip, addMornings, swapMorning, erasePlan, bought, amount, periods, lastDay, thaw, swapDinner, setDinner, dinnerOn, eaten, shoppingList, weekLook, sleepFeel, measure, dryRice } from './plan.js';
+import { clock, hours, bedDate, tonightDate, eatDate, sleepMin, fellAsleep, GOOD_NIGHTS, LATE_OK, tonight, needs, staffMeals, dayTotals, allRecipes, recipe, dinnerRoom, startPlan, useUp, lastTrip, addMornings, swapMorning, erasePlan, shopStarted, bought, amount, periods, lastDay, thaw, swapDinner, setDinner, dinnerOn, eaten, shoppingList, weekLook, sleepFeel, measure, dryRice } from './plan.js';
 import { expandEvents, parseTime, newId } from '../events.js';
 import { addDays, parseDate, toMin } from '../pay.js';
 import { planChain } from '../money.js';
@@ -244,7 +244,7 @@ function useScreen() {
   const chips = (l) => `<div class="chips">${l.map(id => `<button type="button" data-have="${id}" aria-pressed="${ids.includes(id)}" class="${ids.includes(id) ? 'primary' : ''}">${ING[id].name}</button>`).join('')}</div>`;
   const list = (l) => l.map(([id, g]) => { const x = ING[id], n = x.name.toLowerCase(), a = amount(x, g); return x.pieceName && n.includes(x.pieceName) ? a : `${n} ${a}`; }).join(', ');
   const card = ({ r, use, miss }) => `<a class="card chapter" href="#health/cook/${esc(r.id)}/use"><div class="grow"><div class="name">${esc(r.name)}</div><div class="muted small">${r.min} min${r.serves > 1 ? ` · ${r.serves} meals` : ''} · uses ${list(use)}</div>${miss.length ? `<div class="small"><b>Buy:</b> ${list(miss)}</div>` : ''}</div><span class="muted">›</span></a>`;
-  const pd = h.main.period, soon = pd && pd.from >= t && ids.length && !Object.keys(h.main.got).length;
+  const pd = h.main.period, soon = pd && pd.from >= t && ids.length && !shopStarted(h.main.got);
   app.innerHTML = `${nav('cook')}<h1>What do you have left?</h1>
     <p class="muted">Tap everything you still have. No need to add rice or seasonings.</p>
     ${trip.length ? `${chips(trip)}<details id="d-else"><summary>Something else</summary>${chips(others)}</details>` : chips(others)}
@@ -345,7 +345,7 @@ function shopScreen() {
     ${l.before.length ? `<p class="small">Not on this list: ${l.before.map(x => `<a href="#health/cook/${esc(x.r)}">${esc(recipe(h.main, x.r).name)}</a> (${dayLabel(x.d)})`).join(', ')}, because this list starts on ${dm(pd.from)}.</p>` : ''}
     ${Object.entries(SECTIONS).filter(([k]) => k !== 'home').map(([k, name]) => { const x = l.items.filter(i => i.section === k); return x.length ? `<section class="card"><h2>${name}</h2>${x.map(item).join('')}</section>` : ''; }).join('')}
     ${l.own.length ? `<section class="card"><h2>From my own recipes</h2>${[...new Set(l.own)].map(x => row(`own:${x}`, esc(x), '')).join('')}</section>` : ''}
-    ${l.home.length ? `<section class="card"><h2>${SECTIONS.home}</h2><p class="muted small">Tick what you have. Buy the ones left without a tick. The amount is what these meals use in total.</p>${l.home.map(i => row(i.id, `${i.name} <span class="muted jp">${i.jp}</span>`, i.text)).join('')}</section>` : ''}
+    ${l.home.length ? `<section class="card"><h2>${SECTIONS.home}</h2><p class="muted small">Tick what you have. Buy the ones left without a tick. Ticks stay when you make a new plan, so check the new amounts and untick anything you ran out of.</p>${l.home.map(i => row(i.id, `${i.name} <span class="muted jp">${i.jp}</span>`, i.text)).join('')}</section>` : ''}
     ${(l.freeze.length || l.chop.length) && today() <= addDays(pd.from, 2) ? `<section class="card"><h2>When you get home: freeze these</h2>
       <p class="muted small">One bag for each dinner, pressed flat. Do it the day you buy them.${l.items.some(i => i.id === 'bread') ? ' Freeze the bread too, and toast it from frozen.' : ''}</p>
       ${l.freeze.map(f => `<p><b>${f.name}</b><br>${f.bags.map(g => `${g} g`).join(' · ')}</p>`).join('')}
@@ -405,7 +405,7 @@ function weekScreen() {
     app.querySelector('#d-new')?.removeAttribute('open');
     change(x => { x.main = startPlan(x, p, occ, settings()); }); toast(`Planned ${span(p)}`); scrollTo(0, 0);
   };
-  on('#erase', () => { if (confirm('Erase all planned meals from today on, and the shopping list?')) { change(x => { x.main = erasePlan(x, t); }); toast('Erased'); scrollTo(0, 0); } });
+  on('#erase', () => { if (confirm('Erase all planned meals from today on, and the shopping list? Your staples stay ticked.')) { change(x => { x.main = erasePlan(x, t); }); toast('Erased'); scrollTo(0, 0); } });
   on('[data-period]', (e) => start(choices[Number(e.dataset.period)]));
   on('#pf', (e, ev) => {
     ev.preventDefault();

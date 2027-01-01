@@ -184,18 +184,23 @@ function leftBefore(h, from) {
 }
 
 // A new plan for these dates. Dinners before them stay; anything later is replaced.
+// Staples last through many plans, so their ticks stay. Fresh food is a new shopping trip each time.
+const isStaple = (k) => k === 'salt' || k === 'pepper' || k === 'rice' || ING[k]?.section === 'home';
+const stapleTicks = (got = {}) => Object.fromEntries(Object.entries(got).filter(([k]) => isStaple(k)));
+export const shopStarted = (got) => Object.keys(got).some(k => !isStaple(k));
+
 export function startPlan(h, period, occOf, settings) {
   const past = Object.fromEntries(Object.entries(h.main.plan).filter(([d]) => d < period.from));
   const plan = planWeek(h, period.from, occOf, settings, leftBefore(h, period.from), period.days);
   const near = (d) => d < period.from && d >= addDays(period.from, -21);
   const rooms = Object.fromEntries([...Object.entries(h.main.rooms || {}).filter(([d]) => near(d)), ...Object.keys(plan).map(d => [d, dinnerRoom(occOf(d), settings).min])]);
   const morning = { ...Object.fromEntries(Object.entries(h.main.morning || {}).filter(([d]) => d < period.from)), ...planMornings(h, period, occOf) };
-  return { ...h.main, plan: { ...past, ...plan }, morning, period, rooms, changed: [], spare: [], got: {} };
+  return { ...h.main, plan: { ...past, ...plan }, morning, period, rooms, changed: [], spare: [], got: stapleTicks(h.main.got) };
 }
 
 export function erasePlan(h, today) {
   const { period, rooms, changed, spare, ...main } = h.main;
-  return { ...main, plan: Object.fromEntries(Object.entries(main.plan).filter(([d]) => d < today)), morning: Object.fromEntries(Object.entries(main.morning || {}).filter(([d]) => d < today)), got: {} };
+  return { ...main, plan: Object.fromEntries(Object.entries(main.plan).filter(([d]) => d < today)), morning: Object.fromEntries(Object.entries(main.morning || {}).filter(([d]) => d < today)), got: stapleTicks(main.got) };
 }
 
 // Shifts and classes changed after planning: only the days whose cooking time changed are looked at again.
@@ -370,7 +375,7 @@ export function healthSteps(h, today, now, occOf, settings) {
   if (now >= 300 && now < 720 && !h.days[today]?.up) out.push({ id: 'sleep', icon: '☀️', title: 'Good morning', text: 'Tap when you are up', href: '#health' });
   if (dinner.r && (now >= 960 || now < 240) && !eaten(h.days[day], dinner.r)) out.push({ id: 'dinner', icon: '🍳', title: `Dinner: ${recipe(h.main, dinner.r).name}`, text: dinner.t === 'left' ? 'Already cooked. Just heat it well.' : `About ${recipe(h.main, dinner.r).min} minutes`, href: `#health/cook/${dinner.r}` });
   const p = h.main.period;
-  if (p && today >= addDays(p.from, -3) && today <= addDays(p.from, 1) && !Object.keys(h.main.got).length) out.push({ id: 'shop', icon: '🛒', title: 'Your shopping list is ready', text: `Dinners for ${p.days} days`, href: '#health/shop' });
+  if (p && today >= addDays(p.from, -3) && today <= addDays(p.from, 1) && !shopStarted(h.main.got)) out.push({ id: 'shop', icon: '🛒', title: 'Your shopping list is ready', text: `Dinners for ${p.days} days`, href: '#health/shop' });
   const t = tonight(h, today, now, occOf(tonightDate(today, now)));
   const until = sinceNoon(t.ready) - sinceNoon(now);
   if ((now >= 1200 || now < 300) && until <= 60 && !h.days[t.date]?.bed) out.push({ id: 'bed', icon: '🌙', title: `Get ready for bed at ${clock(t.ready)}`, text: `In bed at ${clock(t.sleep)}, up at ${clock(t.wake)}`, href: '#health' });
