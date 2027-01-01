@@ -97,10 +97,15 @@ export function moveSteps(plan, fixedCosts) {
   const by = (how) => fixedCosts.filter(f => payHow(f) === how && f.amount > 0);
   const bills = by('cash').map(f => ({ name: f.name, amount: floorK(f.amount) }));
   const spare = plan.allowanceK + plan.leftovers - plan.final.food - plan.final.fun;
+  // ATMs give 10k and 1k notes. If there aren't enough 1k notes to put in the exact amount,
+  // put in one more 10k note and take the difference back out of the pay bank.
+  const noChange = spare > 0 && spare <= plan.allowanceK && spare % 10000 > plan.allowanceK % 10000;
+  const extra = noChange ? 10000 - spare % 10000 : 0;
   return {
     pullAllowance: plan.allowanceK,
-    deposit: Math.max(0, spare),
-    pullPay: bills.reduce((t, b) => t + b.amount, 0) + Math.max(0, -spare),
+    deposit: Math.max(0, spare) + extra,
+    extra,
+    pullPay: bills.reduce((t, b) => t + b.amount, 0) + Math.max(0, -spare) + extra,
     transfers: [...by('transfer').map(f => ({ key: f.name, name: f.name, amount: f.amount })),
       ...(plan.final.nisa ? [{ key: 'nisa', name: 'NISA', amount: plan.final.nisa }] : [])],
     auto: by('auto'),

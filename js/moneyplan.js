@@ -140,6 +140,7 @@ function moveCard(p, rec, m0, allowanceMissing) {
   const set = m0.banks.pay && m0.banks.allowance;
   const pay = esc(m0.banks.pay || 'your work pay bank'), alw = esc(m0.banks.allowance || 'your allowance bank');
   let n = 0;
+  const notes = (a) => [[Math.floor(a / 10000), '¥10,000'], [a % 10000 / 1000, '¥1,000']].filter(x => x[0]).map(([c, v]) => `${c} × ${v}`).join(' + ') + ' notes';
   const step = (id, amount, text, sub = '') => {
     const key = `${id}@${amount}`; // a changed amount needs a new tick
     return `<label class="check buy ${done[key] ? 'gotit' : ''}"><input type="checkbox" data-move="${esc(key)}" ${done[key] ? 'checked' : ''}><span class="grow">${++n}. ${text}${sub ? `<br><span class="muted small">${sub}</span>` : ''}</span><b>${k(amount)}</b></label>`;
@@ -162,9 +163,9 @@ function moveCard(p, rec, m0, allowanceMissing) {
   return `<section class="card" id="movecard">${title}
     ${names}
     ${p.warning ? `<p class="bad small">${esc(p.warning)} Add it to ${pay} from your savings first.</p>` : ''}
-    ${s.pullAllowance ? step('pullA', s.pullAllowance, `Pull from <b>${alw}</b>`, "Only this month's allowance. Leave any emergency money there.") : ''}
-    ${s.deposit ? step('put', s.deposit, `Put cash into <b>${pay}</b>`, p.leftovers ? `Includes ${k(p.leftovers)} left from last month` : '') : ''}
-    ${s.pullPay ? step('pullP', s.pullPay, `Pull from <b>${pay}</b>`) : ''}
+    ${s.pullAllowance ? step('pullA', s.pullAllowance, `Pull from <b>${alw}</b>`, "All in one go, so you only pay one fee. Leave any emergency money there.") : ''}
+    ${s.deposit ? step('put', s.deposit, `Put cash into <b>${pay}</b>`, [s.deposit <= s.pullAllowance ? notes(s.deposit) : '', p.leftovers ? `Includes ${k(p.leftovers)} left from last month` : ''].filter(Boolean).join('<br>')) : ''}
+    ${s.pullPay ? step('pullP', s.pullPay, `Pull from <b>${pay}</b>`, s.extra ? `Includes ${k(s.extra)} back from the cash you put in, as smaller notes` : '') : ''}
     ${s.transfers.map(t => step(`tr-${t.key}`, t.amount, `Transfer <b>${esc(t.name)}</b> from ${pay}`) + info(t)).join('')}
     ${s.keep.length ? `<h3>Cash you keep: ${k(s.keep.reduce((t, x) => t + x.amount, 0))}</h3><p>${s.keep.map(x => `${esc(x.name)} ${k(x.amount)}`).join(' · ')}</p>` : ''}
     ${stays.length ? `<h3>Leave in ${pay}</h3><p>${stays.join(' · ')}</p>` : ''}

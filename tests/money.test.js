@@ -232,9 +232,11 @@ test('payHow: rent is transferred, phone and internet are automatic, the rest is
 test('moveSteps: small pay — all of the allowance is pulled and part goes into the pay bank', () => {
   const p = month1({ payYen: 45900, allowanceYen: 70200 }), s = moveSteps(p, M.fixedCosts);
   assert.equal(s.pullAllowance, 70000);
-  assert.equal(s.deposit, 70000 - p.final.food - p.final.fun);
-  assert.ok(s.deposit > 0);
-  assert.equal(s.pullPay, 3000); // the two bills paid in cash
+  const spare = 70000 - p.final.food - p.final.fun;
+  assert.ok(spare > 0 && spare % 10000); // 70k comes out as 10k notes only, so a whole note more goes in
+  assert.equal(s.deposit, Math.ceil(spare / 10000) * 10000);
+  assert.equal(s.extra, s.deposit - spare);
+  assert.equal(s.pullPay, 3000 + s.extra); // the two bills paid in cash, and the change comes back
   assert.deepEqual(s.transfers, [{ key: 'Rent', name: 'Rent', amount: 30050 }, { key: 'nisa', name: 'NISA', amount: p.final.nisa }]);
   assert.deepEqual(s.auto.map(f => f.name), ['Phone']);
 });
@@ -253,4 +255,18 @@ test('moveSteps: the pay bank and the cash always come out exactly right', () =>
     assert.equal(bank, p.final.buffer + p.final.emergency);
     assert.equal(s.pullAllowance + p.leftovers - s.deposit + s.pullPay, s.keep.reduce((t, x) => t + x.amount, 0));
   }
+});
+
+test('moveSteps: the cash to put in can always be made from the 10k and 1k notes the ATM gave', () => {
+  let rounded = 0, exact = 0;
+  for (let allowanceYen = 30000; allowanceYen <= 99000; allowanceYen += 1000) for (const payYen of [0, 20000, 50000, 80000]) for (const foodLeft of [0, 4000]) {
+    const s = flow({ payYen, allowanceYen, foodLeft });
+    assert.ok([s.pullAllowance, s.deposit, s.pullPay].every(x => x % 1000 === 0));
+    if (!s.deposit) { assert.equal(s.extra, 0); continue; }
+    if (s.deposit <= allowanceYen) assert.ok(s.deposit % 10000 <= allowanceYen % 10000, `${s.deposit} from ${allowanceYen}`);
+    else assert.equal(s.extra, 0);
+    if (s.extra) rounded++; else exact++;
+    assert.ok(s.extra >= 0 && s.extra < 10000);
+  }
+  assert.ok(rounded && exact);
 });
