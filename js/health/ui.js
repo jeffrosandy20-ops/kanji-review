@@ -351,7 +351,7 @@ function shopScreen() {
       ${l.freeze.map(f => `<p><b>${f.name}</b><br>${f.bags.map(g => `${g} g`).join(' · ')}</p>`).join('')}
       ${l.chop.length ? `<p><b>${l.chop.join(', ')}</b><br>Cut, then freeze what you won't use in the first few days. Cook it from frozen.</p>` : ''}
       <p class="muted small">Meat for the first 2 days stays in the fridge. Check the dates on tofu and eggs.</p></section>` : ''}
-    <p>About <b>${yen(l.yen)}</b> of food.${food ? ` Your food money is ${yen(food)} this month, about ${pd ? `${yen(Math.floor(food * pd.days / 3040) * 100)} for ${pd.days} days` : `${yen(Math.floor(food / 430) * 100)} a week`}.` : ''}</p>
+    <p>About <b>${yen(l.yen)}</b> of food.${food ? ` Try to stay under <b>${pd ? `${yen(Math.floor(food * pd.days / 3040) * 100)}</b> for these ${pd.days} days` : `${yen(Math.floor(food / 430) * 100)}</b> a week`}. That is this trip's share of your ${yen(food)} food money for the month.` : ''}</p>
     <p class="muted small">This doesn't count staples. Prices are guesses, and shops sell bigger packs, so you may pay more at the till.</p>`}`;
   on('[data-got]', (e) => change(x => { const k = e.dataset.got, id = k.split('@')[0], g = x.main.got; if (!k.startsWith('own:')) for (const o of Object.keys(g)) if (o === id || o.startsWith(`${id}@`)) delete g[o]; if (e.checked) g[k] = true; else delete g[k]; }), 'change');
 }
